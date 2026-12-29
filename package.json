@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "db:seed": "pnpm --filter @lupay/api db:seed",
     "verify": "turbo run --continue typecheck //#lint //#format:check //#arch //#deadcode //#test //#secrets //#vulnerabilities",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
