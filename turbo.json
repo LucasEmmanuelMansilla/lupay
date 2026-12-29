@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalDependencies": ["tsconfig.base.json"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "//#lint": {},
+    "//#format:check": {},
+    "//#arch": {},
+    "//#deadcode": {},
+    "//#test": {},
+    "//#secrets": { "cache": false },
+    "//#vulnerabilities": { "cache": false }
+  }
+}
