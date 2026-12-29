@@ -1,0 +1,5 @@
+{
+  "extends": ["../../tsconfig.base.json", "expo/tsconfig.base"],
+  "compilerOptions": { "strict": true, "types": [] },
+  "include": ["src"]
+}

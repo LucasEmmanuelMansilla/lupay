@@ -15,7 +15,24 @@ blockExoticSubdeps: true
 
 # Ningún script de instalación corre salvo que figure en allowBuilds.
 strictDepBuilds: true
-allowBuilds: {}
+allowBuilds:
+  # Su script solo instala los hooks de git; lo hace nuestro script "prepare".
+  lefthook: false
 
 # Versiones exactas en package.json.
 savePrefix: ''
+
+# Sin esto, pnpm agrega la última versión de cada dependencia par (por ejemplo, Worklets
+# o @react-native/*) aunque no corresponda al SDK de Expo. Se declaran a mano.
+autoInstallPeers: false
+
+# Versiones compartidas por varios paquetes.
+catalog:
+  '@types/node': 26.6.12
+  typescript: 6.0.3
+  zod: 4.6.7
+
+# Vulnerabilidades corregidas en una versión que Expo todavía no pide.
+# Quitar cada línea cuando Expo actualice su dependencia.
+overrides:
+  '@expo/fingerprint>minimatch': 11.0.21
