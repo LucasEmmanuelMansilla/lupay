@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "LuPay",
+    "slug": "lupay",
+    "version": "0.0.0",
+    "scheme": "lupay",
+    "platforms": ["android", "ios"],
+    "android": { "package": "com.lupay.app" },
+    "plugins": ["expo-router", "./plugins/with-cmake-version.mjs"]
+  }
+}
