@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["gitleaks", "osv-scanner"],
+  "workspaces": {
+    ".": {},
+    "apps/api": {},
+    "apps/mobile": {},
+    "packages/*": {}
+  }
+}

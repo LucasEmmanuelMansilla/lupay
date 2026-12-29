@@ -1,0 +1,36 @@
+# Excepciones temporales. Cada una vence sola: después de ignoreUntil, el control vuelve a fallar.
+
+[[IgnoredVulns]]
+id = "GHSA-4f24-j528-49r3"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-8vcw-c7rf-mfwq"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-9qhm-wq3j-j774"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-cr65-7wx4-q5vw"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-j9p8-jr9h-jf4f"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-q5xr-2c22-5qfr"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-v27q-xm59-5w47"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
