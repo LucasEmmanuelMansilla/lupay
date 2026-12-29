@@ -1,12 +1,8 @@
 {
   "mcpServers": {
-    "maestro": {
-      "command": "cmd",
-      "args": ["/c", "maestro", "mcp", "--no-viewer"],
-      "env": {
-        "MAESTRO_CLI_NO_ANALYTICS": "1",
-        "MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED": "true"
-      }
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
     }
   }
 }

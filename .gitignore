@@ -32,7 +32,6 @@ GoogleService-Info.plist
 
 # Salidas de herramientas
 *.sarif
-.maestro/tests/
 playwright-report/
 test-results/
 
