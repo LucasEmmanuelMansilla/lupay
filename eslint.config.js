@@ -7,7 +7,14 @@ import tseslint from 'typescript-eslint';
 const injectedMessage = 'Inyectá el reloj, la aleatoriedad y los identificadores (AGENTS.md §12).';
 
 export default defineConfig(
-  globalIgnores(['.claude', '**/.expo', '**/.turbo', 'apps/mobile/android', 'apps/mobile/ios']),
+  globalIgnores([
+    '.claude',
+    'coverage',
+    '**/.expo',
+    '**/.turbo',
+    'apps/mobile/android',
+    'apps/mobile/ios',
+  ]),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
