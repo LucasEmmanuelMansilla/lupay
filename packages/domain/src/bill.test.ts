@@ -26,6 +26,13 @@ describe('Bill', () => {
     expect(unwrap(bill.amountDueOn(day(today))).minor).toBe(due);
   });
 
+  it('keeps its payment when it is read back from storage', () => {
+    const payment = { transactionId: 'tx-1', amount: details.amount };
+    const stored = unwrap(Bill.create(details, payment));
+    expect(stored.statusOn(day('2026-12-15'))).toBe('paid');
+    expect(stored.payment).toEqual(payment);
+  });
+
   it('is paid only once and records what was charged', () => {
     const paid = unwrap(bill.pay(day('2026-12-15'), 'tx-1'));
     expect(paid.statusOn(day('2026-12-15'))).toBe('paid');

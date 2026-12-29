@@ -5,8 +5,10 @@ import {
   checkAliasChangeFrequency,
   checkAliasOwnership,
   checkTransfer,
+  isRecentAlias,
   MAX_BALANCE_ADJUSTMENT,
   planBalanceAdjustment,
+  remainingDailyLimit,
   TRANSFER_LIMITS,
 } from './policies.ts';
 
@@ -151,4 +153,16 @@ describe('alias changes', () => {
       error: { code: 'ALIAS_TAKEN' },
     });
   });
+});
+
+it('the remaining daily limit never goes below zero', () => {
+  expect(remainingDailyLimit(cent)).toEqual(TRANSFER_LIMITS.daily.minus(cent));
+  expect(remainingDailyLimit(plenty)).toEqual(Money.zero);
+});
+
+it('an alias is recent for 48 hours, and never if it is the first one', () => {
+  const hour = 60 * 60 * 1000;
+  expect(isRecentAlias(0, 48 * hour - 1)).toBe(true);
+  expect(isRecentAlias(0, 48 * hour)).toBe(false);
+  expect(isRecentAlias(null, 0)).toBe(false);
 });

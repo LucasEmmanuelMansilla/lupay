@@ -27,13 +27,17 @@ export class Bill {
     this.payment = payment;
   }
 
-  static create(details: BillDetails): Result<Bill, DomainError> {
+  /** `payment` is only for bills already paid when they are read back from storage. */
+  static create(
+    details: BillDetails,
+    payment: BillPayment | null = null,
+  ): Result<Bill, DomainError> {
     const isValid =
       PERIOD.test(details.period) &&
       details.amount.isPositive() &&
       !details.amount.isGreaterThan(details.lateAmount) &&
       details.secondDueOn.isAfter(details.dueOn);
-    return isValid ? ok(new Bill(details, null)) : err({ code: 'INVALID_BILL' });
+    return isValid ? ok(new Bill(details, payment)) : err({ code: 'INVALID_BILL' });
   }
 
   statusOn(today: CalendarDate): 'pending' | 'overdue' | 'paid' {

@@ -9,6 +9,13 @@ export const TRANSFER_LIMITS = {
 };
 export const MAX_BALANCE_ADJUSTMENT = Money.ofMinor(10_000_000_00n);
 const MAX_ALIAS_CHANGES_PER_YEAR = 10;
+const RECENT_ALIAS_MS = 48 * 60 * 60 * 1000;
+
+/** Never negative: lowering the limit could leave someone above it for the rest of the day. */
+export function remainingDailyLimit(sentToday: Money): Money {
+  const remaining = TRANSFER_LIMITS.daily.minus(sentToday);
+  return remaining.isNegative() ? Money.zero : remaining;
+}
 
 /** `sentToday` covers the Argentine calendar day and excludes bill payments. */
 export function checkTransfer(request: {
@@ -32,14 +39,9 @@ export function checkTransfer(request: {
       available: TRANSFER_LIMITS.perTransfer,
     });
   }
-  const remainingToday = TRANSFER_LIMITS.daily.minus(sentToday);
+  const remainingToday = remainingDailyLimit(sentToday);
   if (amount.isGreaterThan(remainingToday)) {
-    return err({
-      code: 'TRANSFER_LIMIT_EXCEEDED',
-      limit: 'daily',
-      // Lowering the limit could leave someone above it for the rest of the day.
-      available: remainingToday.isNegative() ? Money.zero : remainingToday,
-    });
+    return err({ code: 'TRANSFER_LIMIT_EXCEEDED', limit: 'daily', available: remainingToday });
   }
   if (amount.isGreaterThan(balance)) {
     return err({ code: 'INSUFFICIENT_FUNDS', missing: amount.minus(balance) });
@@ -93,6 +95,11 @@ export function checkAliasChangeFrequency(
   return changedToday || changesThisYear >= MAX_ALIAS_CHANGES_PER_YEAR
     ? err({ code: 'ALIAS_CHANGE_LIMIT' })
     : ok(undefined);
+}
+
+/** People sending money are warned while the recipient's alias is this new. */
+export function isRecentAlias(changedAt: Instant | null, now: Instant): boolean {
+  return changedAt !== null && now - changedAt < RECENT_ALIAS_MS;
 }
 
 /** An alias stays tied forever to the account that first used it, even after it is replaced. */
