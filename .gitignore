@@ -1,0 +1,43 @@
+# Dependencias y builds
+node_modules/
+dist/
+build/
+.turbo/
+.expo/
+*.tsbuildinfo
+coverage/
+
+# Proyectos nativos generados por expo prebuild
+apps/mobile/ios/
+apps/mobile/android/
+
+# Secretos: nunca se versionan
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+credentials.json
+google-services.json
+GoogleService-Info.plist
+
+# Datos locales de la base embebida
+.pglite/
+*.db
+*.sqlite
+
+# Salidas de herramientas
+*.sarif
+.maestro/tests/
+playwright-report/
+test-results/
+
+# Configuración personal
+.claude
+.DS_Store
+Thumbs.db
+AGENTS.md

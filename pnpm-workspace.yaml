@@ -1,0 +1,21 @@
+# Defensa contra ataques a la cadena de suministro de npm.
+# No relajar ningún valor sin registrar el motivo en AGENTS.md (registro de decisiones).
+packages:
+  - apps/*
+  - packages/*
+
+# Minutos que debe tener publicada una versión antes de poder instalarla (7 días).
+minimumReleaseAge: 10080
+
+# Falla si una versión pierde garantías de publicación respecto de las anteriores.
+trustPolicy: no-downgrade
+
+# Impide que una dependencia transitiva venga de git o de un tarball suelto.
+blockExoticSubdeps: true
+
+# Ningún script de instalación corre salvo que figure en allowBuilds.
+strictDepBuilds: true
+allowBuilds: {}
+
+# Versiones exactas en package.json.
+savePrefix: ''
