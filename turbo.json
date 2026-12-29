@@ -9,7 +9,7 @@
     "//#format:check": {},
     "//#arch": {},
     "//#deadcode": {},
-    "//#test": {},
+    "//#test": { "env": ["CI", "LUPAY_TEST_DATABASE_URL"] },
     "//#secrets": { "cache": false },
     "//#vulnerabilities": { "cache": false }
   }

@@ -10,9 +10,12 @@ export {
   checkAliasChangeFrequency,
   checkAliasOwnership,
   checkTransfer,
+  isRecentAlias,
   MAX_BALANCE_ADJUSTMENT,
   planBalanceAdjustment,
+  remainingDailyLimit,
   TRANSFER_LIMITS,
 } from './policies.ts';
 export { checkCapability, Restriction, type Capability } from './restriction.ts';
 export { err, ok, type Result } from './result.ts';
+export { TransferNote } from './transfer-note.ts';

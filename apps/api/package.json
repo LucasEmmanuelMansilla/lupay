@@ -4,19 +4,28 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "db:seed": "node --env-file-if-exists=.env src/seed.ts",
     "dev": "node --env-file-if-exists=.env --watch src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.31",
+    "@electric-sql/pglite": "0.6.4",
     "@hono/node-server": "2.1.13",
     "@lupay/contracts": "workspace:*",
     "@lupay/domain": "workspace:*",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
     "hono": "5.0.5",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@lupay/testing": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
     "typescript": "catalog:"
   }
 }
