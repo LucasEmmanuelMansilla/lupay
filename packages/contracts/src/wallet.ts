@@ -1,10 +1,5 @@
 import { z } from 'zod';
-
-const moneySchema = z.strictObject({
-  amountMinor: z.string().regex(/^(?:0|-?[1-9][0-9]*)$/),
-  currency: z.literal('ARS'),
-});
-const instantSchema = z.iso.datetime();
+import { accountDataSchema, instantSchema, moneySchema, serviceSchema } from './common.ts';
 
 export const signInRequestSchema = z.strictObject({
   email: z.email().max(254).toLowerCase(),
@@ -18,16 +13,6 @@ export const meResponseSchema = z.strictObject({
 
 export const balanceResponseSchema = z.strictObject({ balance: moneySchema });
 
-const accountDataSchema = z.strictObject({
-  holderName: z.string(),
-  /** Only the last digits. */
-  maskedTaxId: z.string(),
-  entityName: z.string(),
-  accountType: z.string(),
-  accountNumber: z.string(),
-  alias: z.string().nullable(),
-  identifier: z.strictObject({ kind: z.enum(['cvu', 'cbu']), value: z.string() }).nullable(),
-});
 export const accountResponseSchema = accountDataSchema;
 
 export const limitsResponseSchema = z.strictObject({
@@ -76,7 +61,7 @@ export const billsResponseSchema = z.strictObject({
     z.strictObject({
       id: z.string(),
       billerName: z.string(),
-      service: z.enum(['electricity', 'gas', 'water', 'internet', 'phone', 'taxes']),
+      service: serviceSchema,
       period: z.string(),
       status: z.enum(['pending', 'overdue', 'paid']),
       amount: moneySchema,
