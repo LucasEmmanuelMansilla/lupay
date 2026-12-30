@@ -14,7 +14,7 @@ import {
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const serialId = () => bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity();
-const minorUnits = (name: string) => bigint(name, { mode: 'bigint' });
+const wholeNumber = (name: string) => bigint(name, { mode: 'bigint' });
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -79,6 +79,7 @@ export const accounts = pgTable('accounts', {
   entityName: text('entity_name').notNull(),
   accountType: text('account_type').notNull(),
   accountNumber: text('account_number').notNull(),
+  brand: text('brand'),
   createdAt: instant('created_at').notNull(),
 });
 
@@ -118,7 +119,7 @@ export const ledgerEntries = pgTable('ledger_entries', {
   id: serialId(),
   transactionId: text('transaction_id').notNull(),
   accountId: text('account_id').notNull(),
-  amountMinor: minorUnits('amount_minor').notNull(),
+  amountMinor: wholeNumber('amount_minor').notNull(),
   holderName: text('holder_name').notNull(),
   alias: text('alias'),
   identifier: text('identifier'),
@@ -132,12 +133,12 @@ export const bills = pgTable('bills', {
     enum: ['electricity', 'gas', 'water', 'internet', 'phone', 'taxes'],
   }).notNull(),
   period: text('period').notNull(),
-  amountMinor: minorUnits('amount_minor').notNull(),
+  amountMinor: wholeNumber('amount_minor').notNull(),
   dueOn: date('due_on', { mode: 'string' }).notNull(),
-  lateAmountMinor: minorUnits('late_amount_minor').notNull(),
+  lateAmountMinor: wholeNumber('late_amount_minor').notNull(),
   secondDueOn: date('second_due_on', { mode: 'string' }).notNull(),
   paidTransactionId: text('paid_transaction_id'),
-  paidAmountMinor: minorUnits('paid_amount_minor'),
+  paidAmountMinor: wholeNumber('paid_amount_minor'),
 });
 
 export const restrictions = pgTable('restrictions', {
@@ -202,6 +203,20 @@ export const messages = pgTable('messages', {
   content: jsonb('content').notNull(),
   createdAt: instant('created_at').notNull(),
 });
+
+export const agentUsage = pgTable(
+  'agent_usage',
+  {
+    userId: text('user_id').notNull(),
+    usedOn: date('used_on', { mode: 'string' }).notNull(),
+    turns: integer('turns').notNull(),
+    inputTokens: wholeNumber('input_tokens').notNull(),
+    cachedInputTokens: wholeNumber('cached_input_tokens').notNull(),
+    outputTokens: wholeNumber('output_tokens').notNull(),
+    costMicros: wholeNumber('cost_micros').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.usedOn] })],
+);
 
 export const auditLog = pgTable('audit_log', {
   id: serialId(),

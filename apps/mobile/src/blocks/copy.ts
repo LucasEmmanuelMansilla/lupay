@@ -1,4 +1,4 @@
-import type { BlockType, Money, RestrictionScope } from '@lupay/contracts';
+import type { BlockType, Money, RestrictionScope, Shortcut } from '@lupay/contracts';
 import { formatMoney } from '../ui/format';
 
 /** What each block says while it loads, when it fails, and how to ask for it again. */
@@ -75,6 +75,17 @@ export const blockCopy: Readonly<
     failed: 'No pudimos ver la actividad',
     retry: 'Mostrame la actividad',
   },
+};
+
+/** The blocks that can be asked for again without the agent. */
+export const blockShortcuts: Readonly<Partial<Record<BlockType, Shortcut>>> = {
+  balance: 'balance',
+  movement_list: 'movements',
+  movement_detail: 'movements',
+  account_data: 'account',
+  bill_list: 'bills',
+  receipt: 'movements',
+  limits: 'limits',
 };
 
 const RECEIVING = 'Podés recibir dinero y ver tus movimientos.';
@@ -164,6 +175,40 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
       help: 'Mientras tanto, usá los accesos directos. Tu dinero está bien.',
     },
   ],
+  [
+    'AGENT_DECLINED',
+    { title: 'No puedo ayudarte con eso', help: 'Probá con otra pregunta sobre tu cuenta.' },
+  ],
+  [
+    'AGENT_INCOMPLETE',
+    { title: 'La respuesta quedó por la mitad', help: 'Pedímelo de nuevo, por partes.' },
+  ],
+  [
+    'AGENT_QUOTA_EXCEEDED',
+    {
+      title: 'Llegaste al máximo de pedidos escritos de hoy',
+      help: 'Mañana se renueva. Los accesos directos siguen funcionando.',
+    },
+  ],
+  [
+    'AGENT_BUSY',
+    {
+      title: 'Todavía estoy con tu pedido anterior',
+      help: 'Esperá unos segundos y probá de nuevo.',
+    },
+  ],
+  [
+    'TOO_MANY_REQUESTS',
+    { title: 'Fueron muchos pedidos seguidos', help: 'Esperá un minuto y probá de nuevo.' },
+  ],
+  [
+    'CONVERSATION_FULL',
+    {
+      title: 'Esta conversación ya es muy larga',
+      help: 'Empezá una nueva. Tus movimientos y tus datos no cambian.',
+    },
+  ],
+  ['NETWORK', { title: 'No hay conexión con LuPay', help: 'Revisá tu internet y probá de nuevo.' }],
 ]);
 
 const UNKNOWN_ERROR: ErrorCopy = {

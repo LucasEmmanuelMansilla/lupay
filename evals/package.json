@@ -1,0 +1,20 @@
+{
+  "name": "@lupay/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "eval": "node --env-file-if-exists=../apps/api/.env src/run.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@lupay/contracts": "workspace:*",
+    "@lupay/domain": "workspace:*",
+    "@lupay/testing": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

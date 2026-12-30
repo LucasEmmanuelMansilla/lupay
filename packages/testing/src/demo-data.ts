@@ -44,6 +44,7 @@ const externals = [
     bankAccount: '0000000000201',
     taxId: '00-00000201-0',
     entityName: 'Banco Ficticio del Sur',
+    brand: 'don-hilario',
   },
   {
     key: 'marta',
@@ -52,16 +53,47 @@ const externals = [
     bankAccount: '0000000000202',
     taxId: '00-00000202-0',
     entityName: 'Banco Ficticio del Sur',
+    brand: null,
   },
 ] as const;
 
 const billers = [
-  { key: 'luz', name: 'Luz del Estuario', service: 'electricity', taxId: '00-00000301-0' },
-  { key: 'gas', name: 'Gas Pampero', service: 'gas', taxId: '00-00000302-0' },
-  { key: 'agua', name: 'Aguas del Litoral Sur', service: 'water', taxId: '00-00000303-0' },
-  { key: 'internet', name: 'Fibra Ñandú', service: 'internet', taxId: '00-00000304-0' },
-  { key: 'telefono', name: 'Telefonía Calandria', service: 'phone', taxId: '00-00000305-0' },
-  { key: 'tasas', name: 'Tasas de Villa Ejemplo', service: 'taxes', taxId: '00-00000306-0' },
+  {
+    key: 'luz',
+    name: 'Luz del Estuario',
+    service: 'electricity',
+    taxId: '00-00000301-0',
+    brand: 'luz-del-estuario',
+  },
+  { key: 'gas', name: 'Gas Pampero', service: 'gas', taxId: '00-00000302-0', brand: 'gas-pampero' },
+  {
+    key: 'agua',
+    name: 'Aguas del Litoral Sur',
+    service: 'water',
+    taxId: '00-00000303-0',
+    brand: 'aguas-del-litoral',
+  },
+  {
+    key: 'internet',
+    name: 'Fibra Ñandú',
+    service: 'internet',
+    taxId: '00-00000304-0',
+    brand: 'fibra-nandu',
+  },
+  {
+    key: 'telefono',
+    name: 'Telefonía Calandria',
+    service: 'phone',
+    taxId: '00-00000305-0',
+    brand: 'telefonia-calandria',
+  },
+  {
+    key: 'tasas',
+    name: 'Tasas de Villa Ejemplo',
+    service: 'taxes',
+    taxId: '00-00000306-0',
+    brand: 'villa-ejemplo',
+  },
 ] as const;
 
 /** Days are relative to the day the data is created, so there are always bills about to expire. */

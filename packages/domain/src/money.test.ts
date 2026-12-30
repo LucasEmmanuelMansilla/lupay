@@ -27,6 +27,18 @@ describe('Money', () => {
     );
   });
 
+  it('writes every amount as a decimal that reads back the same', async () => {
+    await fc.assert(
+      fc.property(fc.bigInt({ min: 1n, max: 10n ** 15n }), (minor) => {
+        const text = Money.ofMinor(minor).toDecimal();
+        expect(text).toMatch(/^\d+\.\d{2}$/);
+        expect(unwrap(Money.parseDecimal(text)).minor).toBe(minor);
+        expect(Money.ofMinor(-minor).toDecimal()).toBe(`-${text}`);
+      }),
+    );
+    expect(Money.ofMinor(5n).toDecimal()).toBe('0.05');
+  });
+
   it('parses every decimal amount to its exact cents', async () => {
     await fc.assert(
       fc.property(

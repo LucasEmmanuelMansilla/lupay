@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { compose } from './composition.ts';
+import { compose, createAgentConfig } from './composition.ts';
 import { connect, migrate } from './infrastructure/database.ts';
 import { parseEnv } from './infrastructure/env.ts';
 import { createLogger } from './infrastructure/logger.ts';
@@ -21,6 +21,7 @@ if (env.ok) {
       baseUrl: env.value.LUPAY_API_URL,
       sessionIdleMinutes: env.value.LUPAY_SESSION_IDLE_MINUTES,
     },
+    agent: createAgentConfig(env.value),
     logger,
     clientAddress: (c) => getConnInfo(c).remote.address ?? 'unknown',
   });

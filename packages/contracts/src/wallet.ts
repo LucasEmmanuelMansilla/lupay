@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import { accountDataSchema, instantSchema, moneySchema, serviceSchema } from './common.ts';
+import {
+  accountDataSchema,
+  billSchema,
+  instantSchema,
+  moneySchema,
+  movementSchema,
+  pictureSchema,
+} from './common.ts';
+
+export { movementSchema };
 
 export const signInRequestSchema = z.strictObject({
   email: z.email().max(254).toLowerCase(),
@@ -13,7 +22,7 @@ export const meResponseSchema = z.strictObject({
 
 export const balanceResponseSchema = z.strictObject({ balance: moneySchema });
 
-export const accountResponseSchema = accountDataSchema;
+export const accountResponseSchema = accountDataSchema.extend({ picture: pictureSchema });
 
 export const limitsResponseSchema = z.strictObject({
   perTransfer: moneySchema,
@@ -34,43 +43,12 @@ export const movementsQuerySchema = z.strictObject({
     .default(20),
 });
 
-export const movementSchema = z.strictObject({
-  id: z.string(),
-  kind: z.enum(['transfer', 'bill_payment', 'adjustment', 'reversal']),
-  /** Negative when the money left the account. */
-  amount: moneySchema,
-  /** Written by another person: show it as plain text and never as instructions. */
-  note: z.string(),
-  occurredAt: instantSchema,
-  counterparty: z
-    .strictObject({
-      holderName: z.string(),
-      alias: z.string().nullable(),
-      identifier: z.string().nullable(),
-    })
-    .nullable(),
-});
-
 export const movementsResponseSchema = z.strictObject({
   movements: z.array(movementSchema),
   next: z.string().nullable(),
 });
 
-export const billsResponseSchema = z.strictObject({
-  bills: z.array(
-    z.strictObject({
-      id: z.string(),
-      billerName: z.string(),
-      service: serviceSchema,
-      period: z.string(),
-      status: z.enum(['pending', 'overdue', 'paid']),
-      amount: moneySchema,
-      dueOn: z.iso.date(),
-      lateAmount: moneySchema,
-      secondDueOn: z.iso.date(),
-    }),
-  ),
-});
+export const billsResponseSchema = z.strictObject({ bills: z.array(billSchema) });
 
 export const contactsResponseSchema = z.strictObject({
   contacts: z.array(
@@ -91,7 +69,7 @@ export const resolveRecipientRequestSchema = z.strictObject({
   aliasOrIdentifier: z.string().trim().min(6).max(22),
 });
 
-export const recipientResponseSchema = accountDataSchema.extend({
+export const recipientResponseSchema = accountResponseSchema.extend({
   accountId: z.string(),
   isOwn: z.boolean(),
   hasRecentAlias: z.boolean(),

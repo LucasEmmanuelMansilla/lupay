@@ -3,6 +3,7 @@
 packages:
   - apps/*
   - packages/*
+  - evals
 
 # Minutos que debe tener publicada una versión antes de poder instalarla (7 días).
 minimumReleaseAge: 10080
@@ -48,3 +49,6 @@ overrides:
   'test-exclude@7>minimatch': 11.0.21
   'jsdom>parse5': 8.1.1
   '@types/jsdom>parse5': 8.1.1
+  # Desde la 6 se publica sin certificado de procedencia y trustPolicy la rechaza. Solo la usa el
+  # gateway de Vercel, que LuPay no usa.
+  '@ai-sdk/gateway>@vercel/oidc': 3.2.0

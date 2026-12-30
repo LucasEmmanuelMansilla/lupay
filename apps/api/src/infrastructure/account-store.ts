@@ -42,6 +42,7 @@ function toAccount(row: AccountRow): Account {
     entityName: row.entityName,
     accountType: row.accountType,
     accountNumber: row.accountNumber,
+    brand: row.brand,
     alias: row.alias,
     aliasChangedAt: row.aliasChangedAt?.getTime() ?? null,
     identifier: kind && value ? { kind, value } : null,

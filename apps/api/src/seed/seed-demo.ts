@@ -63,7 +63,7 @@ export async function seedDemo(
         now,
       });
     }
-    for (const { key, name, taxId } of demoData.billers) {
+    for (const { key, name, taxId, brand } of demoData.billers) {
       await db.insert(accounts).values({
         id: accountId(key),
         kind: 'biller',
@@ -72,6 +72,7 @@ export async function seedDemo(
         entityName: 'LuPay',
         accountType: 'Cuenta de cobro',
         accountNumber: '',
+        brand,
         createdAt: new Date(now),
       });
     }

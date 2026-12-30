@@ -16,6 +16,9 @@ const paths = {
   lock: 'M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18ZM12 7.5V12l3 2',
   close: 'M6 6l12 12M18 6L6 18',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  stop: 'M7 7h10v10H7Z',
+  up: 'M12 19V5M6 11l6-6 6 6',
   empty: 'M4 13l2.5-8h11L20 13v6H4ZM4 13h5l1 2.5h4l1-2.5h5',
 } as const;
 

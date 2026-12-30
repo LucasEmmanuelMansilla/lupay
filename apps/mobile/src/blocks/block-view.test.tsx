@@ -72,7 +72,7 @@ describe('every block', () => {
     await render(element);
     expect(screen.getByText('Datos de hoy, 12:05')).toBeOnTheScreen();
     await userEvent.press(screen.getByRole('button', { name: 'Actualizar' }));
-    expect(actions).toEqual([{ type: 'suggest_message', message: 'Mostrame mi saldo' }]);
+    expect(actions).toEqual([{ type: 'run_shortcut', shortcut: 'balance' }]);
   });
 });
 

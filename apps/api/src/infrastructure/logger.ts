@@ -43,6 +43,7 @@ function describeError(error: unknown): unknown {
   return {
     type: error.name,
     code: 'code' in error ? error.code : undefined,
+    status: 'statusCode' in error ? error.statusCode : undefined, // Of the AI provider.
     frames: error.stack?.split('\n').filter((line) => line.trimStart().startsWith('at ')),
     ...(cause === undefined ? {} : { cause: describeError(cause) }),
   };

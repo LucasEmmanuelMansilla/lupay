@@ -44,9 +44,30 @@ const unsigned = (movement: Movement) => ({
   amountMinor: movement.amount.amountMinor.replace('-', ''),
 });
 
-export function MovementList({ block }: { readonly block: BlockOf<'movement_list'> }) {
+/** One movement of a list. It opens its detail. */
+export function MovementRow({ movement }: { readonly movement: Movement }) {
   const { now, onAction } = useBlockEnvironment();
   const { formatSigned, speak } = usePrivateMoney();
+  const { verb, direction, name, picture, about } = describe(movement);
+  const day = formatDay(movement.occurredAt, now());
+  const spokenNote = movement.note ? `${movement.note}, ` : '';
+  return (
+    <Row
+      avatar={<Avatar picture={picture} direction={direction} />}
+      title={name}
+      detail={`${about}, ${day}`}
+      amount={formatSigned(movement.amount)}
+      isIncome={direction === 'received'}
+      label={`${name}. ${verb} ${speak(unsigned(movement))}. ${spokenNote}${day}`}
+      onPress={() => {
+        onAction({ type: 'open_detail', id: movement.id });
+      }}
+    />
+  );
+}
+
+export function MovementList({ block }: { readonly block: BlockOf<'movement_list'> }) {
+  const { onAction } = useBlockEnvironment();
   const { movements, next } = block.data;
   if (movements.length === 0) {
     return (
@@ -57,25 +78,9 @@ export function MovementList({ block }: { readonly block: BlockOf<'movement_list
   }
   return (
     <Card isPadded={false}>
-      {movements.map((movement) => {
-        const { verb, direction, name, picture, about } = describe(movement);
-        const day = formatDay(movement.occurredAt, now());
-        const spokenNote = movement.note ? `${movement.note}, ` : '';
-        return (
-          <Row
-            key={movement.id}
-            avatar={<Avatar picture={picture} direction={direction} />}
-            title={name}
-            detail={`${about}, ${day}`}
-            amount={formatSigned(movement.amount)}
-            isIncome={direction === 'received'}
-            label={`${name}. ${verb} ${speak(unsigned(movement))}. ${spokenNote}${day}`}
-            onPress={() => {
-              onAction({ type: 'open_detail', id: movement.id });
-            }}
-          />
-        );
-      })}
+      {movements.map((movement) => (
+        <MovementRow key={movement.id} movement={movement} />
+      ))}
       {next === null ? null : (
         <TextCommand
           title="Ver movimientos anteriores"

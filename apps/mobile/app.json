@@ -49,7 +49,8 @@
             ]
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "userInterfaceStyle": "automatic"
   }
