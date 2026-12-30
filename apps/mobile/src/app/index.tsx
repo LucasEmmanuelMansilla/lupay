@@ -1,17 +1,21 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Gallery } from '../gallery/gallery';
 
-// Placeholder until the visual direction is chosen in M3.
+// The gallery of blocks, until the conversation takes this place in M4.
 export default function HomeRoute() {
+  const router = useRouter();
+  const { block, scheme, scale, hidden } = useLocalSearchParams<{
+    block?: string;
+    scheme?: string;
+    scale?: string;
+    hidden?: string;
+  }>();
   return (
-    <View style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>
-        LuPay
-      </Text>
-    </View>
+    <Gallery
+      options={{ block, scheme, scale, hidden }}
+      onChange={(options) => {
+        router.setParams(options);
+      }}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white' },
-  title: { color: 'black' },
-});

@@ -9,13 +9,14 @@
   "scripts": {
     "dev": "turbo run dev",
     "db:seed": "pnpm --filter @lupay/api db:seed",
-    "verify": "turbo run --continue typecheck //#lint //#format:check //#arch //#deadcode //#test //#secrets //#vulnerabilities",
+    "verify": "turbo run --continue typecheck //#lint //#format:check //#arch //#deadcode //#test:packages @lupay/mobile#test //#secrets //#vulnerabilities",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "arch": "depcruise apps packages --config .dependency-cruiser.mjs",
     "deadcode": "knip",
-    "test": "vitest run --coverage",
+    "test": "turbo run --continue //#test:packages @lupay/mobile#test",
+    "test:packages": "vitest run --coverage",
     "secrets": "gitleaks git --no-banner --redact && gitleaks git --no-banner --redact --pre-commit && gitleaks git --no-banner --redact --pre-commit --staged",
     "vulnerabilities": "osv-scanner scan source --lockfile pnpm-lock.yaml",
     "prepare": "lefthook install"
