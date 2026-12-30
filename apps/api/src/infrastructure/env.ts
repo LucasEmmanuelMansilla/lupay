@@ -20,7 +20,7 @@ const envSchema = z
       .transform(Number)
       .pipe(z.number().min(1).max(65_535)),
     LUPAY_API_URL: z.url({ protocol: /^https?$/ }),
-    LUPAY_DATABASE_URL: z.string().regex(/^(?:pglite:|postgres(?:ql)?:\/\/).+$/),
+    LUPAY_DATABASE_URL: z.string().regex(/^(?:pglite:(?!.*:\/\/)|postgres(?:ql)?:\/\/).+$/),
     LUPAY_AUTH_SECRET: z.string().min(32),
     LUPAY_SESSION_IDLE_MINUTES: z
       .string()

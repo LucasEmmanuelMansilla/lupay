@@ -46,6 +46,7 @@ describe('parseEnv', () => {
     ['LUPAY_API_URL', 'ftp://localhost'],
     ['LUPAY_DATABASE_URL', 'mysql://localhost/lupay'],
     ['LUPAY_DATABASE_URL', 'pglite:'],
+    ['LUPAY_DATABASE_URL', 'pglite:.pglitepostgres://user:secret@localhost/lupay'],
     ['LUPAY_AUTH_SECRET', 'x'.repeat(31)],
     ['LUPAY_SESSION_IDLE_MINUTES', '0'],
     ['LUPAY_AGENT_MODEL', 'gpt'],
