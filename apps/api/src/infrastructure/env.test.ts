@@ -3,8 +3,8 @@ import { parseEnv } from './env.ts';
 
 const validEnv = {
   LUPAY_API_HOST: '127.0.0.1',
-  LUPAY_API_PORT: '8787',
-  LUPAY_API_URL: 'http://localhost:8787',
+  LUPAY_API_PORT: '3000',
+  LUPAY_API_URL: 'http://localhost:3000',
   LUPAY_DATABASE_URL: 'pglite:.pglite',
   LUPAY_AUTH_SECRET: 'x'.repeat(32),
   LUPAY_SESSION_IDLE_MINUTES: '43200',
@@ -19,7 +19,7 @@ describe('parseEnv', () => {
       ok: true,
       value: {
         ...validEnv,
-        LUPAY_API_PORT: 8787,
+        LUPAY_API_PORT: 3000,
         LUPAY_SESSION_IDLE_MINUTES: 43_200,
         LUPAY_AGENT_PERSON_DAILY_USD: 500_000n,
         LUPAY_AGENT_TOTAL_DAILY_USD: 20_000_000n,
