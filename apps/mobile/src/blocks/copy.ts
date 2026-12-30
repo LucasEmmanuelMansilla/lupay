@@ -1,0 +1,180 @@
+import type { BlockType, Money, RestrictionScope } from '@lupay/contracts';
+import { formatMoney } from '../ui/format';
+
+/** What each block says while it loads, when it fails, and how to ask for it again. */
+export const blockCopy: Readonly<
+  Record<BlockType, { readonly loading: string; readonly failed: string; readonly retry: string }>
+> = {
+  balance: {
+    loading: 'Buscando tu saldo',
+    failed: 'No pudimos ver tu saldo',
+    retry: 'Mostrame mi saldo',
+  },
+  movement_list: {
+    loading: 'Buscando tus movimientos',
+    failed: 'No pudimos ver tus movimientos',
+    retry: 'Mostrame mis movimientos',
+  },
+  movement_detail: {
+    loading: 'Buscando el movimiento',
+    failed: 'No pudimos ver ese movimiento',
+    retry: 'Mostrame mis movimientos',
+  },
+  account_data: {
+    loading: 'Buscando los datos de tu cuenta',
+    failed: 'No pudimos ver los datos de tu cuenta',
+    retry: 'Mostrame los datos de mi cuenta',
+  },
+  bill_list: {
+    loading: 'Buscando tus facturas',
+    failed: 'No pudimos ver tus facturas',
+    retry: 'Mostrame mis facturas',
+  },
+  recipient_picker: {
+    loading: 'Buscando a quién enviarle',
+    failed: 'No pudimos buscar a esa persona',
+    retry: 'Mostrame a quién le envié antes',
+  },
+  intent_confirmation: {
+    loading: 'Preparando la operación',
+    failed: 'No pudimos preparar la operación. No se movió dinero',
+    retry: 'Prepará la operación de nuevo',
+  },
+  receipt: {
+    loading: 'Preparando el comprobante',
+    failed: 'No pudimos mostrar el comprobante. La operación figura en tus movimientos',
+    retry: 'Mostrame mis movimientos',
+  },
+  limits: {
+    loading: 'Buscando tus límites',
+    failed: 'No pudimos ver tus límites',
+    retry: 'Mostrame mis límites',
+  },
+  restriction_notice: {
+    loading: 'Revisando tu cuenta',
+    failed: 'No pudimos revisar tu cuenta',
+    retry: '¿Qué puedo hacer con mi cuenta?',
+  },
+  error_notice: {
+    loading: 'Revisando qué pasó',
+    failed: 'Algo salió mal',
+    retry: '¿Qué pasó?',
+  },
+  admin_user: {
+    loading: 'Buscando a la persona',
+    failed: 'No pudimos ver a esa persona',
+    retry: 'Mostrame las personas',
+  },
+  admin_user_list: {
+    loading: 'Buscando personas',
+    failed: 'No pudimos ver las personas',
+    retry: 'Mostrame las personas',
+  },
+  admin_activity: {
+    loading: 'Buscando la actividad',
+    failed: 'No pudimos ver la actividad',
+    retry: 'Mostrame la actividad',
+  },
+};
+
+const RECEIVING = 'Podés recibir dinero y ver tus movimientos.';
+
+export const restrictionCopy: Readonly<
+  Record<
+    RestrictionScope,
+    { readonly name: string; readonly title: string; readonly still: string }
+  >
+> = {
+  transfers: {
+    name: 'Envíos',
+    title: 'Por ahora no podés enviar dinero',
+    still: 'Podés recibir dinero, pagar servicios y ver tus movimientos.',
+  },
+  bill_payments: {
+    name: 'Pago de servicios',
+    title: 'Por ahora no podés pagar servicios',
+    still: 'Podés recibir y enviar dinero, y ver tus movimientos.',
+  },
+  alias_change: {
+    name: 'Cambio de alias',
+    title: 'Por ahora no podés cambiar tu alias',
+    still: 'Podés recibir y enviar dinero, y pagar servicios.',
+  },
+  login: { name: 'Ingreso', title: 'Por ahora no podés ingresar', still: 'Podés recibir dinero.' },
+  all: { name: 'Toda la cuenta', title: 'Tu cuenta está bloqueada por ahora', still: RECEIVING },
+};
+
+type ErrorCopy = { readonly title: string; readonly help: string };
+
+const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)> = new Map<
+  string,
+  ErrorCopy | ((amount: string) => ErrorCopy)
+>([
+  [
+    'INSUFFICIENT_FUNDS',
+    (amount) => ({
+      title: 'No te alcanza el saldo',
+      help: `Te faltan ${amount}. Probá con un importe menor.`,
+    }),
+  ],
+  [
+    'TRANSFER_LIMIT_EXCEEDED',
+    (amount) => ({
+      title: 'El importe supera tu límite',
+      help: `Podés enviar hasta ${amount}. El límite diario se renueva a la medianoche.`,
+    }),
+  ],
+  [
+    'RECIPIENT_NOT_FOUND',
+    { title: 'No encontramos esa cuenta', help: 'Revisá el alias o pedile el CVU completo.' },
+  ],
+  [
+    'ALIAS_NOT_ACTIVE',
+    { title: 'Ese alias ya no se usa', help: 'Pedile a la persona su alias actual.' },
+  ],
+  [
+    'IDENTIFIER_RETIRED',
+    { title: 'Ese CVU o CBU ya no se usa', help: 'Pedile a la persona el actual.' },
+  ],
+  ['ALIAS_TAKEN', { title: 'Ese alias no está disponible', help: 'Probá con otro.' }],
+  [
+    'ALIAS_INVALID',
+    {
+      title: 'Ese alias no sirve',
+      help: 'Usá de 6 a 20 letras sin tilde, números, puntos o guiones.',
+    },
+  ],
+  ['ALIAS_NOT_ALLOWED', { title: 'Ese alias no está permitido', help: 'Probá con otro.' }],
+  [
+    'ALIAS_CHANGE_LIMIT',
+    {
+      title: 'Todavía no podés cambiar tu alias',
+      help: 'Podés cambiarlo una vez por día y hasta diez por año.',
+    },
+  ],
+  [
+    'BILL_ALREADY_PAID',
+    { title: 'Esa factura ya está paga', help: 'El pago figura en tus movimientos.' },
+  ],
+  ['ACCOUNT_IS_OWN', { title: 'Esa cuenta es tuya', help: 'Elegí otra cuenta de destino.' }],
+  [
+    'AGENT_UNAVAILABLE',
+    {
+      title: 'No podemos responder pedidos escritos',
+      help: 'Mientras tanto, usá los accesos directos. Tu dinero está bien.',
+    },
+  ],
+]);
+
+const UNKNOWN_ERROR: ErrorCopy = {
+  title: 'No pudimos hacer lo que pediste',
+  help: 'No se movió dinero. Probá de nuevo en un rato.',
+};
+
+export function describeError(code: string, amount: Money | null): ErrorCopy {
+  const copy = errorCopy.get(code);
+  if (typeof copy === 'function') {
+    return amount ? copy(formatMoney(amount)) : UNKNOWN_ERROR;
+  }
+  return copy ?? UNKNOWN_ERROR;
+}

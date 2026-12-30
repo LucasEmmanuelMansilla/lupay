@@ -1,0 +1,177 @@
+import { uiBlockSchema, type BlockType, type UIBlock } from '@lupay/contracts';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Card } from '../ui/card';
+import { Button, TextCommand } from '../ui/command';
+import { formatMoment } from '../ui/format';
+import { Notice } from '../ui/notice';
+import { Text } from '../ui/text';
+import { useTheme } from '../ui/theme/theme';
+import { size, space } from '../ui/theme/tokens';
+import { AccountData } from './account-data';
+import { AdminActivity, AdminUser, AdminUserList } from './admin';
+import { Balance } from './balance';
+import { BillList } from './bill-list';
+import { blockCopy } from './copy';
+import { useBlockEnvironment } from './environment';
+import { IntentConfirmation } from './intent-confirmation';
+import { Limits } from './limits';
+import { MovementDetail, MovementList } from './movements';
+import { ErrorNotice, RestrictionNotice } from './notices';
+import { Receipt } from './receipt';
+import { RecipientPicker } from './recipient-picker';
+
+export type BlockViewProps =
+  | { readonly status: 'loading' | 'failed'; readonly type: BlockType }
+  /** As it came from the server: it is checked here, before anything is drawn. */
+  | { readonly status: 'ready'; readonly block: unknown };
+
+const STALE_AFTER_MS = 10 * 60 * 1000;
+
+/** Data that keeps changing after it was read. A receipt, for example, is always true. */
+const LIVE: ReadonlySet<BlockType> = new Set<BlockType>([
+  'balance',
+  'movement_list',
+  'account_data',
+  'bill_list',
+  'recipient_picker',
+  'limits',
+  'admin_user',
+  'admin_user_list',
+  'admin_activity',
+]);
+
+/** The closed registry: a new block without its component does not compile. */
+function KnownBlock({ block }: { readonly block: UIBlock }) {
+  switch (block.type) {
+    case 'balance':
+      return <Balance block={block} />;
+    case 'movement_list':
+      return <MovementList block={block} />;
+    case 'movement_detail':
+      return <MovementDetail block={block} />;
+    case 'account_data':
+      return <AccountData block={block} />;
+    case 'bill_list':
+      return <BillList block={block} />;
+    case 'recipient_picker':
+      return <RecipientPicker block={block} />;
+    case 'intent_confirmation':
+      return <IntentConfirmation block={block} />;
+    case 'receipt':
+      return <Receipt block={block} />;
+    case 'limits':
+      return <Limits block={block} />;
+    case 'restriction_notice':
+      return <RestrictionNotice block={block} />;
+    case 'error_notice':
+      return <ErrorNotice block={block} />;
+    case 'admin_user':
+      return <AdminUser block={block} />;
+    case 'admin_user_list':
+      return <AdminUserList block={block} />;
+    case 'admin_activity':
+      return <AdminActivity block={block} />;
+    default:
+      return block satisfies never;
+  }
+}
+
+function Refresh({ type }: { readonly type: BlockType }) {
+  const { onAction } = useBlockEnvironment();
+  return (
+    <TextCommand
+      title="Actualizar"
+      onPress={() => {
+        onAction({ type: 'suggest_message', message: blockCopy[type].retry });
+      }}
+    />
+  );
+}
+
+function Retry({ type }: { readonly type: BlockType }) {
+  const { onAction } = useBlockEnvironment();
+  return (
+    <Button
+      variant="tonal"
+      title="Pedir de nuevo"
+      onPress={() => {
+        onAction({ type: 'suggest_message', message: blockCopy[type].retry });
+      }}
+    />
+  );
+}
+
+function Loading({ type }: { readonly type: BlockType }) {
+  const { colors } = useTheme();
+  return (
+    <Card>
+      <View
+        accessible
+        role="status"
+        aria-busy
+        aria-label={blockCopy[type].loading}
+        style={styles.line}
+      >
+        <View style={styles.spinner}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+        <Text color="soft">{blockCopy[type].loading}</Text>
+      </View>
+    </Card>
+  );
+}
+
+function StaleLine({ block }: { readonly block: UIBlock }) {
+  const { now } = useBlockEnvironment();
+  return (
+    <View style={styles.stale}>
+      <Text variant="detail" color="soft">{`Datos de ${formatMoment(block.asOf, now())}`}</Text>
+      <Refresh type={block.type} />
+    </View>
+  );
+}
+
+export function BlockView(props: BlockViewProps) {
+  const { now } = useBlockEnvironment();
+  if (props.status !== 'ready') {
+    return props.status === 'loading' ? (
+      <Loading type={props.type} />
+    ) : (
+      <Notice
+        icon="alert"
+        tone="warning"
+        title={blockCopy[props.type].failed}
+        command={<Retry type={props.type} />}
+      />
+    );
+  }
+  const parsed = uiBlockSchema.safeParse(props.block);
+  if (!parsed.success) {
+    return (
+      <Notice icon="alert" title="Esta versión no puede mostrar esto">
+        Actualizá LuPay para verlo. Tu dinero está bien.
+      </Notice>
+    );
+  }
+  const block = parsed.data;
+  const isStale = LIVE.has(block.type) && now() - Date.parse(block.asOf) > STALE_AFTER_MS;
+  return (
+    <View>
+      {isStale ? <StaleLine block={block} /> : null}
+      <KnownBlock block={block} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  spinner: { width: size.avatar, height: size.avatar, justifyContent: 'center' },
+  stale: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginLeft: space.lg + space.xl,
+    marginRight: space.lg,
+  },
+});

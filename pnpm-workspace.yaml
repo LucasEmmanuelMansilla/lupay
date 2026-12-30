@@ -18,6 +18,8 @@ strictDepBuilds: true
 allowBuilds:
   # Su script solo instala los hooks de git; lo hace nuestro script "prepare".
   lefthook: false
+  # Observador de archivos de Metro en las pruebas. Trae binarios listos: no hace falta compilarlo.
+  '@parcel/watcher': false
 
 # Versiones exactas en package.json.
 savePrefix: ''
@@ -32,7 +34,17 @@ catalog:
   typescript: 6.0.3
   zod: 4.6.7
 
-# Vulnerabilidades corregidas en una versión que Expo todavía no pide.
-# Quitar cada línea cuando Expo actualice su dependencia.
+# Vulnerabilidades corregidas en una versión que cada paquete todavía no pide.
+# Quitar cada línea cuando el paquete de la izquierda actualice su dependencia.
 overrides:
   '@expo/fingerprint>minimatch': 11.0.21
+  # Solo lo usa react-native-svg/css, que la app no importa.
+  'react-native-svg>css-select': 7.0.0
+  # Herramientas de prueba: no llegan a la app.
+  '@jest/reporters>glob': 14.0.6
+  'jest-config>glob': 14.0.6
+  'jest-runtime>glob': 14.0.6
+  'test-exclude@7>glob': 14.0.6
+  'test-exclude@7>minimatch': 11.0.21
+  'jsdom>parse5': 8.1.1
+  '@types/jsdom>parse5': 8.1.1

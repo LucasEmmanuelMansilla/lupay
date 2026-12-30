@@ -1,0 +1,63 @@
+import type { BlockAction, Money } from '@lupay/contracts';
+import { createContext, use, useEffect, useState } from 'react';
+import type { ImageSourcePropType } from 'react-native';
+import {
+  formatMoney,
+  formatSignedMoney,
+  HIDDEN_AMOUNT,
+  speakMoney,
+  splitMoney,
+} from '../ui/format';
+
+export type BlockEnvironment = {
+  readonly now: () => number;
+  /** Someone else may be looking: what tells how much money there is stays covered. */
+  readonly hidesAmounts: boolean;
+  readonly onToggleAmounts: () => void;
+  readonly onAction: (action: BlockAction) => void;
+  /** Finds a photo by its id. Null while it is not available: the icon takes its place. */
+  readonly photoOf: (photoId: string) => ImageSourcePropType | null;
+};
+
+const EnvironmentContext = createContext<BlockEnvironment | null>(null);
+
+export const BlockEnvironmentProvider = EnvironmentContext;
+
+export function useBlockEnvironment(): BlockEnvironment {
+  const environment = use(EnvironmentContext);
+  if (!environment) {
+    throw new Error('A block needs a BlockEnvironmentProvider above it');
+  }
+  return environment;
+}
+
+/** For the amounts that tell how much money a person has: they respect the choice to hide them. */
+export function usePrivateMoney() {
+  const { hidesAmounts } = useBlockEnvironment();
+  return {
+    format: (money: Money) => (hidesAmounts ? HIDDEN_AMOUNT : formatMoney(money)),
+    formatSigned: (money: Money) => {
+      const sign = splitMoney(money).isNegative ? '−' : '+';
+      return hidesAmounts ? `${sign} ${HIDDEN_AMOUNT}` : formatSignedMoney(money);
+    },
+    speak: (money: Money) => (hidesAmounts ? 'un monto oculto' : speakMoney(money)),
+  };
+}
+
+/** The current time, kept up to date while `isTicking`. */
+export function useNow(isTicking: boolean): number {
+  const { now } = useBlockEnvironment();
+  const [current, setCurrent] = useState(now);
+  useEffect(() => {
+    if (!isTicking) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setCurrent(now());
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [isTicking, now]);
+  return current;
+}

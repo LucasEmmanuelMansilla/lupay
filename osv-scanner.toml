@@ -34,3 +34,43 @@ reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 d�
 id = "GHSA-v27q-xm59-5w47"
 ignoreUntil = 2027-01-04
 reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-2c5r-wgj8-9fr5"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-54mv-5qqw-jjmg"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-6jp5-wpxx-g65c"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-7v6x-962f-pq9p"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-gf9w-p28v-g2cc"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-w9q8-q27m-pgqx"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-wh4r-fjr5-fj52"
+ignoreUntil = 2027-01-04
+reason = "node-forge 1.4.5 (CLI de Expo). Actualizar a 1.5.0 al cumplir los 7 días de espera."
+
+[[IgnoredVulns]]
+id = "GHSA-p9q2-3w37-w9wr"
+ignoreUntil = 2027-01-04
+reason = "minimatch 11.0.21 (ESLint, Jest y CLI de Expo). Actualizar a 11.0.25 al cumplir los 7 días de espera."
