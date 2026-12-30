@@ -130,6 +130,14 @@ const answerOf = (shortcut: Shortcut, type: Parameters<typeof samplesOf>[0]) =>
     ],
   });
 
+// React Native loads its parts the first time they are used. Without a cache, as in CI, compiling
+// them takes longer than a whole test may, so that happens here and not in the first one.
+beforeAll(async () => {
+  await open();
+  await user.press(await screen.findByRole('button', { name: 'Más opciones' }));
+  await screen.unmount();
+}, 60_000);
+
 test('sends only what was written and shows the block and the text', async () => {
   const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
   const { bodiesOf } = await open(

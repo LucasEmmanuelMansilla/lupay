@@ -38,6 +38,12 @@ async function open(answers: Response[]) {
 
 const press = () => user.press(screen.getByRole('button', { name: 'Ingresar' }));
 
+// The first render compiles React Native when there is no cache: it must not count as a test.
+beforeAll(async () => {
+  await open([]);
+  await screen.unmount();
+}, 60_000);
+
 test('explains each problem and then signs in', async () => {
   const { api, bodies } = await open([
     new Response('{"code":"INVALID_EMAIL_OR_PASSWORD"}', { status: 401 }),
