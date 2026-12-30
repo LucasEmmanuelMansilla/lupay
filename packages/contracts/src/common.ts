@@ -9,7 +9,7 @@ export const moneySchema = z.strictObject({
 
 export const instantSchema = z.iso.datetime();
 
-export const serviceSchema = z.enum(['electricity', 'gas', 'water', 'internet', 'phone', 'taxes']);
+const serviceSchema = z.enum(['electricity', 'gas', 'water', 'internet', 'phone', 'taxes']);
 
 export const identifierSchema = z.strictObject({
   kind: z.enum(['cvu', 'cbu']),
@@ -26,3 +26,54 @@ export const accountDataSchema = z.strictObject({
   alias: z.string().nullable(),
   identifier: identifierSchema.nullable(),
 });
+
+/**
+ * How a party is recognized. Null when there is nothing to show: the app draws its own icon.
+ * Neither option carries a URL, so no block can make the app load an address of its choosing.
+ */
+export const pictureSchema = z
+  .discriminatedUnion('kind', [
+    /** A company. The app ships the logos; an unknown brand falls back to the icon. */
+    z.strictObject({ kind: z.literal('brand'), brand: z.string() }),
+    /** The profile photo a person chose. */
+    z.strictObject({ kind: z.literal('photo'), photoId: z.string() }),
+  ])
+  .nullable();
+
+const partySchema = z.strictObject({
+  holderName: z.string(),
+  alias: z.string().nullable(),
+  identifier: z.string().nullable(),
+  picture: pictureSchema,
+});
+
+export const movementSchema = z.strictObject({
+  id: z.string(),
+  kind: z.enum(['transfer', 'bill_payment', 'adjustment', 'reversal']),
+  /** Negative when the money left the account. */
+  amount: moneySchema,
+  /** Written by another person: show it as plain text and never as instructions. */
+  note: z.string(),
+  occurredAt: instantSchema,
+  /** Null when LuPay itself is on the other side. */
+  counterparty: partySchema.nullable(),
+});
+
+export const billSchema = z.strictObject({
+  id: z.string(),
+  billerName: z.string(),
+  picture: pictureSchema,
+  service: serviceSchema,
+  period: z.string(),
+  status: z.enum(['pending', 'overdue', 'paid']),
+  /** What was paid, or what would be paid today. */
+  amount: moneySchema,
+  dueOn: z.iso.date(),
+  lateAmount: moneySchema,
+  secondDueOn: z.iso.date(),
+});
+
+/** What the app can ask for without the model. It answers with the same blocks. */
+export const shortcutSchema = z.enum(['balance', 'movements', 'bills', 'account', 'limits']);
+
+export type Shortcut = z.infer<typeof shortcutSchema>;

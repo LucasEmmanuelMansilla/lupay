@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CalendarDate, Money, TransferNote, type Restriction } from '@lupay/domain';
 import { createTestClock } from '@lupay/testing';
-import { compose, createDependencies } from './composition.ts';
+import { compose, createDependencies, type AgentConfig } from './composition.ts';
 import { connect, migrate, type Connection } from './infrastructure/database.ts';
 import { createLogger } from './infrastructure/logger.ts';
 import { accounts, bills, restrictions } from './infrastructure/schema.ts';
@@ -38,7 +38,9 @@ export type Person = {
 };
 
 /** The whole server over one database. Each test creates its own people, so they do not mix. */
-export async function createTestWallet(options: { readonly sessionIdleMinutes?: number } = {}) {
+export async function createTestWallet(
+  options: { readonly sessionIdleMinutes?: number; readonly agent?: AgentConfig } = {},
+) {
   const connection = await openTestDatabase();
   const { db } = connection;
   const clock = createTestClock(Date.now());
@@ -52,6 +54,7 @@ export async function createTestWallet(options: { readonly sessionIdleMinutes?: 
       baseUrl: BASE_URL,
       sessionIdleMinutes: options.sessionIdleMinutes ?? 60,
     },
+    agent: options.agent ?? { model: null, budget: { personMicros: 0n, everyoneMicros: 0n } },
     logger: createLogger({ write: (line) => logs.push(line) }),
     clientAddress: () => address,
     now: clock.now,
@@ -105,6 +108,7 @@ export async function createTestWallet(options: { readonly sessionIdleMinutes?: 
       entityName: 'LuPay',
       accountType: 'Cuenta de cobro',
       accountNumber: '',
+      brand: 'luz-de-prueba',
       createdAt: new Date(at),
     });
     await db.insert(bills).values({

@@ -43,6 +43,7 @@ function selectMovements(db: Database, accountId: string, condition: SQL | undef
       holderName: other.holderName,
       alias: other.alias,
       identifier: other.identifier,
+      brand: accounts.brand,
     })
     .from(ledgerEntries)
     .innerJoin(ledgerTransactions, eq(ledgerTransactions.id, ledgerEntries.transactionId))
@@ -53,12 +54,13 @@ function selectMovements(db: Database, accountId: string, condition: SQL | undef
         ne(other.accountId, ledgerEntries.accountId),
       ),
     )
+    .innerJoin(accounts, eq(accounts.id, other.accountId))
     .where(and(eq(ledgerEntries.accountId, accountId), condition))
     .orderBy(desc(ledgerEntries.id));
 }
 
 function toMovement(row: Awaited<ReturnType<typeof selectMovements>>[number]): Movement {
-  const { transaction, holderName, alias: aliasThen, identifier } = row;
+  const { transaction, holderName, alias: aliasThen, identifier, brand } = row;
   return {
     cursor: row.cursor,
     transactionId: transaction.id,
@@ -68,7 +70,7 @@ function toMovement(row: Awaited<ReturnType<typeof selectMovements>>[number]): M
     occurredAt: transaction.occurredAt.getTime(),
     counterparty: row.otherAccountId.startsWith('system:')
       ? null
-      : { holderName, alias: aliasThen, identifier },
+      : { holderName, alias: aliasThen, identifier, brand },
   };
 }
 
@@ -167,6 +169,7 @@ export function ledgerStore(db: Database): Store['ledger'] {
 function toAccountBill(row: {
   readonly bill: typeof bills.$inferSelect;
   readonly billerName: string;
+  readonly billerBrand: string | null;
 }): AccountBill {
   const { bill } = row;
   const { paidTransactionId: transactionId, paidAmountMinor } = bill;
@@ -186,6 +189,7 @@ function toAccountBill(row: {
     bill: trusted(Bill.create(details, payment), 'bill'),
     billerAccountId: bill.billerAccountId,
     billerName: row.billerName,
+    billerBrand: row.billerBrand,
     service: bill.service,
   };
 }
@@ -193,7 +197,7 @@ function toAccountBill(row: {
 export function billStore(db: Database): Store['bills'] {
   const select = () =>
     db
-      .select({ bill: bills, billerName: accounts.holderName })
+      .select({ bill: bills, billerName: accounts.holderName, billerBrand: accounts.brand })
       .from(bills)
       .innerJoin(accounts, eq(accounts.id, bills.billerAccountId));
   return {

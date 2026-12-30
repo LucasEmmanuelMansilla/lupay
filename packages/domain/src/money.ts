@@ -47,6 +47,12 @@ export class Money {
     return { amountMinor: this.minor.toString(), currency: 'ARS' };
   }
 
+  /** Exact text such as "-1234.50", the format the agent's model reads. */
+  toDecimal(): string {
+    const digits = this.minor.toString().replace('-', '').padStart(3, '0');
+    return `${this.isNegative() ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  }
+
   plus(other: Money): Money {
     return new Money(this.minor + other.minor);
   }

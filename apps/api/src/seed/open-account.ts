@@ -64,7 +64,12 @@ type NewAccount = {
   readonly now: number;
 } & (
   | { readonly kind: 'user'; readonly userId: string; readonly customer: string }
-  | { readonly kind: 'external'; readonly entityName: string; readonly bankAccount: string }
+  | {
+      readonly kind: 'external';
+      readonly entityName: string;
+      readonly bankAccount: string;
+      readonly brand: string | null;
+    }
 );
 
 export async function openAccount(db: Database, account: NewAccount): Promise<void> {
@@ -83,6 +88,7 @@ export async function openAccount(db: Database, account: NewAccount): Promise<vo
     entityName: kind === 'user' ? 'LuPay' : account.entityName,
     accountType: kind === 'user' ? 'Cuenta de pago' : 'Caja de ahorro',
     accountNumber: kind === 'user' ? account.customer : account.bankAccount,
+    brand: kind === 'user' ? null : account.brand,
     createdAt: at,
   });
   await db

@@ -1,18 +1,23 @@
 import {
+  chatRequestSchema,
   movementsQuerySchema,
   resolveRecipientRequestSchema,
+  shortcutRequestSchema,
   signInRequestSchema,
   type BalanceResponse,
+  type ChatMessage,
+  type ChatRequest,
+  type ConversationResponse,
   type ErrorResponse,
   type HealthResponse,
-  type LimitsResponse,
   type MeResponse,
-  type MovementsResponse,
   type RecipientResponse,
   type ServerEvent,
+  type ShortcutRequest,
+  type ShortcutResponse,
   type SignInRequest,
 } from '@lupay/contracts';
-import type { DomainError } from '@lupay/domain';
+import type { DomainError, Result } from '@lupay/domain';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
@@ -21,8 +26,15 @@ import { streamSSE } from 'hono/streaming';
 import type { Actor } from '../application/ports.ts';
 import type { Authentication, Session } from '../application/session.ts';
 import type { UseCases } from '../application/use-cases.ts';
-import { presentAccount, presentBills, presentContacts, presentMovement } from './presenters.ts';
-import { createRateLimit } from './rate-limit.ts';
+import {
+  presentAccount,
+  presentBills,
+  presentContacts,
+  presentLimits,
+  presentMovement,
+  presentMovements,
+} from '../presentation/wallet.ts';
+import { createRateLimit } from '../rate-limit.ts';
 
 type AppEnv = { Variables: { session: Session; actor: Actor } };
 
@@ -39,6 +51,22 @@ export type AppServices = {
     authenticate(headers: Headers): Promise<Authentication>;
     isActive(sessionId: string): Promise<boolean>;
   };
+  /** The conversation. It only reads the wallet, and it never confirms anything. */
+  readonly assistant: {
+    start(session: Session): Promise<ConversationResponse>;
+    latest(session: Session): Promise<Result<ConversationResponse, { readonly code: string }>>;
+    reply(
+      session: Session,
+      request: ChatRequest,
+      signal: AbortSignal,
+    ): Promise<Result<Response, { readonly code: string }>>;
+    runShortcut(
+      session: Session,
+      request: ShortcutRequest,
+    ): Promise<Result<ChatMessage[], { readonly code: string }>>;
+  };
+  /** Shared with the agent: both ways of looking up an address count together. */
+  readonly allowSearch: (userId: string) => boolean;
   readonly subscribe: (userId: string, listener: (event: ServerEvent) => void) => () => void;
   readonly clientAddress: (context: Context) => string;
   readonly log: {
@@ -55,18 +83,29 @@ export type AppServices = {
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
-const RECIPIENT_SEARCHES_PER_MINUTE = 20;
+const MESSAGES_PER_MINUTE = 15;
+const CONVERSATIONS_PER_MINUTE = 5;
+const SHORTCUTS_PER_MINUTE = 60;
 
-function fail(c: Context, status: 400 | 401 | 403 | 404 | 413 | 422 | 429 | 500, code: string) {
+type FailureStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 503;
+
+const AGENT_STATUS: ReadonlyMap<string, FailureStatus> = new Map<string, FailureStatus>([
+  ['AGENT_BUSY', 409],
+  ['AGENT_QUOTA_EXCEEDED', 429],
+  ['AGENT_UNAVAILABLE', 503],
+  ['CONVERSATION_FULL', 409],
+]);
+
+function fail(c: Context, status: FailureStatus, code: string) {
   return c.json({ error: { code } } satisfies ErrorResponse, status);
 }
 
-function failWith(c: Context, error: DomainError) {
+function failWith(c: Context, error: DomainError | { readonly code: string }) {
   const { code } = error;
   if (code.endsWith('_NOT_FOUND')) {
     return fail(c, 404, code);
   }
-  return fail(c, code === 'CAPABILITY_BLOCKED' ? 403 : 422, code);
+  return fail(c, code === 'CAPABILITY_BLOCKED' ? 403 : (AGENT_STATUS.get(code) ?? 422), code);
 }
 
 async function readJson(c: Context): Promise<unknown> {
@@ -98,11 +137,6 @@ function requireSession({ auth }: AppServices): MiddlewareHandler<AppEnv> {
 
 function walletRoutes(services: AppServices): Hono<AppEnv> {
   const { queries } = services;
-  const allowSearch = createRateLimit({
-    max: RECIPIENT_SEARCHES_PER_MINUTE,
-    windowMs: 60_000,
-    now: services.now,
-  });
   const routes = new Hono<AppEnv>();
   routes.use(requireSession(services));
 
@@ -125,15 +159,7 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
 
   routes.get('/limits', async (c) => {
     const result = await queries.getLimits(c.get('actor'));
-    if (!result.ok) {
-      return failWith(c, result.error);
-    }
-    const { perTransfer, daily, remainingToday } = result.value;
-    return c.json({
-      perTransfer: perTransfer.toJSON(),
-      daily: daily.toJSON(),
-      remainingToday: remainingToday.toJSON(),
-    } satisfies LimitsResponse);
+    return result.ok ? c.json(presentLimits(result.value)) : failWith(c, result.error);
   });
 
   routes.get('/movements', async (c) => {
@@ -146,13 +172,7 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
       before: before === undefined ? null : BigInt(before),
       limit,
     });
-    if (!result.ok) {
-      return failWith(c, result.error);
-    }
-    return c.json({
-      movements: result.value.movements.map(presentMovement),
-      next: result.value.next?.toString() ?? null,
-    } satisfies MovementsResponse);
+    return result.ok ? c.json(presentMovements(result.value)) : failWith(c, result.error);
   });
 
   routes.get('/movements/:id', async (c) => {
@@ -172,7 +192,7 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
 
   // POST although it only reads: a CVU must not end up in a URL.
   routes.post('/recipients/resolve', async (c) => {
-    if (!allowSearch(c.get('session').userId)) {
+    if (!services.allowSearch(c.get('session').userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
     }
     const body = resolveRecipientRequestSchema.safeParse(await readJson(c));
@@ -212,7 +232,65 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
     });
   });
 
+  addConversationRoutes(routes, services);
   return routes;
+}
+
+/** The superuser gets their own tools in M6. Until then they have nothing to talk about. */
+const requireWallet: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('session').role !== 'user') {
+    return fail(c, 404, 'ACCOUNT_NOT_FOUND');
+  }
+  await next();
+  return undefined;
+};
+
+function addConversationRoutes(routes: Hono<AppEnv>, services: AppServices): void {
+  const { assistant, now } = services;
+  const perMinute = (max: number) => createRateLimit({ max, windowMs: 60_000, now });
+  const allowMessage = perMinute(MESSAGES_PER_MINUTE);
+  const allowConversation = perMinute(CONVERSATIONS_PER_MINUTE);
+  const allowShortcut = perMinute(SHORTCUTS_PER_MINUTE);
+
+  routes.post('/conversations', requireWallet, async (c) => {
+    const session = c.get('session');
+    return allowConversation(session.userId)
+      ? c.json(await assistant.start(session), 201)
+      : fail(c, 429, 'TOO_MANY_REQUESTS');
+  });
+
+  routes.get('/conversations/latest', requireWallet, async (c) => {
+    const result = await assistant.latest(c.get('session'));
+    return result.ok ? c.json(result.value) : failWith(c, result.error);
+  });
+
+  routes.post('/chat', requireWallet, async (c) => {
+    const session = c.get('session');
+    if (!allowMessage(session.userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    const body = chatRequestSchema.safeParse(await readJson(c));
+    if (!body.success) {
+      return fail(c, 400, 'INVALID_REQUEST');
+    }
+    const result = await assistant.reply(session, body.data, c.req.raw.signal);
+    return result.ok ? result.value : failWith(c, result.error);
+  });
+
+  routes.post('/shortcuts', requireWallet, async (c) => {
+    const session = c.get('session');
+    if (!allowShortcut(session.userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    const body = shortcutRequestSchema.safeParse(await readJson(c));
+    if (!body.success) {
+      return fail(c, 400, 'INVALID_REQUEST');
+    }
+    const result = await assistant.runShortcut(session, body.data);
+    return result.ok
+      ? c.json({ messages: result.value } satisfies ShortcutResponse)
+      : failWith(c, result.error);
+  });
 }
 
 export function createApp(services: AppServices): Hono<AppEnv> {

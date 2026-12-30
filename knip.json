@@ -5,6 +5,7 @@
     ".": {},
     "apps/api": {},
     "apps/mobile": { "ignoreDependencies": ["@expo-google-fonts/figtree"] },
-    "packages/*": {}
+    "packages/*": {},
+    "evals": {}
   }
 }

@@ -1,60 +1,17 @@
 import { z } from 'zod';
 import {
   accountDataSchema,
+  billSchema,
   identifierSchema,
   instantSchema,
   moneySchema,
-  serviceSchema,
+  movementSchema,
+  pictureSchema,
+  type Shortcut,
 } from './common.ts';
 
 /** Grows only when an old app could misread a block, not when a block type is added. */
 const BLOCK_SCHEMA_VERSION = 1;
-
-/**
- * How a party is recognized. Null when there is nothing to show: the app draws its own icon.
- * Neither option carries a URL, so no block can make the app load an address of its choosing.
- */
-const pictureSchema = z
-  .discriminatedUnion('kind', [
-    /** A company. The app ships the logos; an unknown brand falls back to the icon. */
-    z.strictObject({ kind: z.literal('brand'), brand: z.string() }),
-    /** The profile photo a person chose. */
-    z.strictObject({ kind: z.literal('photo'), photoId: z.string() }),
-  ])
-  .nullable();
-
-const partySchema = z.strictObject({
-  holderName: z.string(),
-  alias: z.string().nullable(),
-  identifier: z.string().nullable(),
-  picture: pictureSchema,
-});
-
-const movementSchema = z.strictObject({
-  id: z.string(),
-  kind: z.enum(['transfer', 'bill_payment', 'adjustment', 'reversal']),
-  /** Negative when the money left the account. */
-  amount: moneySchema,
-  /** Written by another person: show it as plain text and never as instructions. */
-  note: z.string(),
-  occurredAt: instantSchema,
-  /** Null when LuPay itself is on the other side. */
-  counterparty: partySchema.nullable(),
-});
-
-const billSchema = z.strictObject({
-  id: z.string(),
-  billerName: z.string(),
-  picture: pictureSchema,
-  service: serviceSchema,
-  period: z.string(),
-  status: z.enum(['pending', 'overdue', 'paid']),
-  /** What was paid, or what would be paid today. */
-  amount: moneySchema,
-  dueOn: z.iso.date(),
-  lateAmount: moneySchema,
-  secondDueOn: z.iso.date(),
-});
 
 const recipientSchema = accountDataSchema.extend({
   accountId: z.string(),
@@ -222,4 +179,5 @@ export type BlockAction =
   | { readonly type: 'cancel_intent'; readonly intentId: string }
   | { readonly type: 'open_detail'; readonly id: string }
   | { readonly type: 'load_more'; readonly cursor: string }
+  | { readonly type: 'run_shortcut'; readonly shortcut: Shortcut }
   | { readonly type: 'suggest_message'; readonly message: string };

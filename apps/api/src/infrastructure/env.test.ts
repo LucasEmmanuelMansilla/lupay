@@ -8,13 +8,22 @@ const validEnv = {
   LUPAY_DATABASE_URL: 'pglite:.pglite',
   LUPAY_AUTH_SECRET: 'x'.repeat(32),
   LUPAY_SESSION_IDLE_MINUTES: '43200',
+  LUPAY_AGENT_MODEL: 'off',
+  LUPAY_AGENT_PERSON_DAILY_USD: '0.5',
+  LUPAY_AGENT_TOTAL_DAILY_USD: '20',
 };
 
 describe('parseEnv', () => {
   it('returns typed values when every variable is valid', () => {
     expect(parseEnv(validEnv)).toEqual({
       ok: true,
-      value: { ...validEnv, LUPAY_API_PORT: 8787, LUPAY_SESSION_IDLE_MINUTES: 43_200 },
+      value: {
+        ...validEnv,
+        LUPAY_API_PORT: 8787,
+        LUPAY_SESSION_IDLE_MINUTES: 43_200,
+        LUPAY_AGENT_PERSON_DAILY_USD: 500_000n,
+        LUPAY_AGENT_TOTAL_DAILY_USD: 20_000_000n,
+      },
     });
   });
 
@@ -39,7 +48,21 @@ describe('parseEnv', () => {
     ['LUPAY_DATABASE_URL', 'pglite:'],
     ['LUPAY_AUTH_SECRET', 'x'.repeat(31)],
     ['LUPAY_SESSION_IDLE_MINUTES', '0'],
+    ['LUPAY_AGENT_MODEL', 'gpt'],
+    ['LUPAY_AGENT_PERSON_DAILY_USD', '-1'],
+    ['LUPAY_AGENT_TOTAL_DAILY_USD', '1.005'],
   ])('rejects %s=%j', (name, value) => {
     expect(parseEnv({ ...validEnv, [name]: value })).toEqual({ ok: false, error: [name] });
+  });
+
+  it.each([undefined, '', ' '])('asks for the key when the model needs one: %j', (key) => {
+    const env = {
+      ...validEnv,
+      LUPAY_AGENT_MODEL: 'claude-opus-5-6',
+      LUPAY_ANTHROPIC_API_KEY: key,
+    };
+    expect(parseEnv(env)).toEqual({ ok: false, error: ['LUPAY_ANTHROPIC_API_KEY'] });
+    expect(parseEnv({ ...env, LUPAY_ANTHROPIC_API_KEY: 'test-key' }).ok).toBe(true);
+    expect(parseEnv({ ...env, LUPAY_AGENT_MODEL: 'scripted' }).ok).toBe(true);
   });
 });

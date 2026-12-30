@@ -3,9 +3,10 @@ import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
 import type { Dependencies, Store } from '../application/ports.ts';
 import { accountStore, aliasStore, contactStore } from './account-store.ts';
 import { appendAudit } from './audit-log.ts';
+import { agentUsageStore, conversationStore } from './conversation-store.ts';
 import type { Database } from './database.ts';
 import { billStore, ledgerStore } from './ledger-store.ts';
-import { conversations, intents, messages, outbox, restrictions } from './schema.ts';
+import { intents, outbox, restrictions } from './schema.ts';
 
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
@@ -96,24 +97,8 @@ export function createStore(db: Database): Store {
           );
       },
     },
-    conversations: {
-      async addSystemMessage(userId, content, at) {
-        const own = await db
-          .select({ id: conversations.id })
-          .from(conversations)
-          .where(eq(conversations.userId, userId));
-        if (own.length > 0) {
-          await db.insert(messages).values(
-            own.map(({ id }) => ({
-              conversationId: id,
-              role: 'system' as const,
-              content,
-              createdAt: new Date(at),
-            })),
-          );
-        }
-      },
-    },
+    conversations: conversationStore(db),
+    agentUsage: agentUsageStore(db),
     audit: { append: (record) => appendAudit(db, record) },
     outbox: outboxStore(db),
   };

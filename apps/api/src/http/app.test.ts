@@ -59,12 +59,16 @@ describe('access', () => {
     'GET /v1/balance',
     'GET /v1/bills',
     'GET /v1/contacts',
+    'GET /v1/conversations/latest',
     'GET /v1/events',
     'GET /v1/limits',
     'GET /v1/me',
     'GET /v1/movements',
     'GET /v1/movements/:id',
+    'POST /v1/chat',
+    'POST /v1/conversations',
     'POST /v1/recipients/resolve',
+    'POST /v1/shortcuts',
   ];
 
   it('has no other routes, and none that moves money or changes data', () => {

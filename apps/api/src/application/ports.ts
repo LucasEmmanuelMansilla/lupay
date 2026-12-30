@@ -22,6 +22,8 @@ export type Account = {
   readonly entityName: string;
   readonly accountType: string;
   readonly accountNumber: string;
+  /** Name of its logo inside the app. Only companies have one. */
+  readonly brand: string | null;
   readonly alias: string | null;
   /** Null while the account keeps its first alias. */
   readonly aliasChangedAt: Instant | null;
@@ -42,6 +44,8 @@ export type Movement = {
     readonly holderName: string;
     readonly alias: string | null;
     readonly identifier: string | null;
+    /** The current one, not the one of that moment: it only helps to recognize the company. */
+    readonly brand: string | null;
   } | null;
 };
 
@@ -49,6 +53,7 @@ export type AccountBill = {
   readonly bill: Bill;
   readonly billerAccountId: string;
   readonly billerName: string;
+  readonly billerBrand: string | null;
   readonly service: 'electricity' | 'gas' | 'water' | 'internet' | 'phone' | 'taxes';
 };
 
@@ -68,6 +73,23 @@ export type AuditRecord = {
   readonly accountId: string;
   readonly previousValue: Readonly<Record<string, string>> | null;
   readonly newValue: Readonly<Record<string, string>>;
+};
+
+/** One row of a conversation. The content belongs to whoever wrote it: here it is opaque. */
+export type StoredMessage = {
+  readonly id: bigint;
+  readonly role: 'user' | 'assistant' | 'system';
+  readonly content: unknown;
+  readonly createdAt: Instant;
+};
+
+/** What the agent consumed. One dollar is 1,000,000 micros. */
+export type AgentUsage = {
+  readonly inputTokens: bigint;
+  /** The part of the input that was read from the cache of the provider. */
+  readonly cachedInputTokens: bigint;
+  readonly outputTokens: bigint;
+  readonly costMicros: bigint;
 };
 
 export type DomainEvent = {
@@ -134,11 +156,28 @@ export type Store = {
   readonly restrictions: { ofUser(userId: string): Promise<readonly Restriction[]> };
   readonly intents: { supersedePendingTo(accountId: string): Promise<void> };
   readonly conversations: {
+    create(conversation: {
+      readonly id: string;
+      readonly userId: string;
+      readonly at: Instant;
+    }): Promise<void>;
+    latestOf(userId: string): Promise<string | null>;
+    ownerOf(id: string): Promise<string | null>;
+    messagesOf(id: string): Promise<readonly StoredMessage[]>;
+    append(id: string, message: Omit<StoredMessage, 'id'>): Promise<bigint>;
     addSystemMessage(
       userId: string,
       content: Readonly<Record<string, string>>,
       at: Instant,
     ): Promise<void>;
+  };
+  readonly agentUsage: {
+    add(userId: string, date: CalendarDate, usage: AgentUsage): Promise<void>;
+    /** In micros of a dollar. */
+    costOn(
+      date: CalendarDate,
+      userId: string,
+    ): Promise<{ readonly own: bigint; readonly everyone: bigint }>;
   };
   /** Call it last: it serializes every writer until the transaction ends. */
   readonly audit: { append(record: AuditRecord): Promise<void> };

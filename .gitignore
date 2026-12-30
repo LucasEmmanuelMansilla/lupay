@@ -34,6 +34,7 @@ GoogleService-Info.plist
 *.sarif
 playwright-report/
 test-results/
+evals/results/
 
 # Configuración personal
 .claude
