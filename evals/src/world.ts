@@ -22,7 +22,7 @@ import { seedDemo } from '../../apps/api/src/seed/seed-demo.ts';
 import type { Case } from './cases.ts';
 import type { Outcome, ToolCall } from './graders.ts';
 
-const BASE_URL = 'http://localhost:8787';
+const BASE_URL = 'http://localhost:3000';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const NOON_IN_ARGENTINA = 15 * HOUR_MS;

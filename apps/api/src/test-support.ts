@@ -9,7 +9,7 @@ import { createUser, fund, openAccount } from './seed/open-account.ts';
 
 export const TEST_PASSWORD = 'not-a-real-password';
 export const SERVER_URL = process.env['LUPAY_TEST_DATABASE_URL'];
-const BASE_URL = 'http://localhost:8787';
+const BASE_URL = 'http://localhost:3000';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A new database each time: on a PostgreSQL server when there is one, otherwise in memory. */
