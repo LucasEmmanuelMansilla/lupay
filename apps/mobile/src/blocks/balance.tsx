@@ -1,25 +1,27 @@
-import type { BlockOf } from '@lupay/contracts';
+import type { BlockOf, Shortcut } from '@lupay/contracts';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Amount } from '../ui/amount';
 import { Card } from '../ui/card';
 import { Icon, IconBadge, type IconName } from '../ui/icon';
 import { Text } from '../ui/text';
+import { useTheme } from '../ui/theme/theme';
 import { size, space } from '../ui/theme/tokens';
 import { useBlockEnvironment, usePrivateMoney } from './environment';
 
 const shortcuts: readonly {
   readonly title: string;
   readonly icon: IconName;
-  readonly message: string;
+  readonly shortcut: Shortcut;
 }[] = [
-  { title: 'Enviar', icon: 'send', message: 'Quiero enviar dinero' },
-  { title: 'Pagar', icon: 'bill', message: 'Mostrame mis facturas' },
-  { title: 'Tu CVU', icon: 'account', message: 'Mostrame los datos de mi cuenta' },
+  { title: 'Movimientos', icon: 'clock', shortcut: 'movements' },
+  { title: 'Facturas', icon: 'bill', shortcut: 'bills' },
+  { title: 'Tu CVU', icon: 'account', shortcut: 'account' },
 ];
 
 export function Balance({ block }: { readonly block: BlockOf<'balance'> }) {
   const { hidesAmounts, onToggleAmounts, onAction } = useBlockEnvironment();
   const { format, speak } = usePrivateMoney();
+  const { isStacked } = useTheme();
   const { balance } = block.data;
   return (
     <Card>
@@ -37,15 +39,18 @@ export function Balance({ block }: { readonly block: BlockOf<'balance'> }) {
         </View>
         <Amount spoken={speak(balance)}>{format(balance)}</Amount>
       </View>
-      <View style={styles.shortcuts}>
-        {shortcuts.map(({ title, icon, message }) => (
+      <View style={!isStacked && styles.shortcuts}>
+        {shortcuts.map(({ title, icon, shortcut }) => (
           <Pressable
             key={title}
             role="button"
             onPress={() => {
-              onAction({ type: 'suggest_message', message });
+              onAction({ type: 'run_shortcut', shortcut });
             }}
-            style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              isStacked ? styles.line : styles.shortcut,
+              pressed && styles.pressed,
+            ]}
           >
             <IconBadge name={icon} tone="primary" dimension={size.touch} />
             <Text variant="detailStrong" align="center">
@@ -69,5 +74,11 @@ const styles = StyleSheet.create({
   },
   shortcuts: { flexDirection: 'row', justifyContent: 'space-around' },
   shortcut: { flex: 1, alignItems: 'center', gap: space.sm },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.xs,
+  },
   pressed: { opacity: 0.7 },
 });

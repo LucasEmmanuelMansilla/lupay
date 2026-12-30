@@ -64,6 +64,7 @@ export const size = {
   avatarLarge: 64,
   icon: 22,
   meter: 8,
+  composer: 120,
   hairline: 1,
 } as const;
 
@@ -78,6 +79,9 @@ export const typography = {
   detail: { fontFamily, fontWeight: '400', size: 14, line: 1.4 },
   detailStrong: { fontFamily, fontWeight: '600', size: 14, line: 1.4 },
 } as const;
+
+/** Milliseconds. */
+export const duration = { appear: 220 } as const;
 
 /** Widths in em of the bold face with tabular digits, measured from the font file. */
 export const amountWidths = { digit: 0.64, narrow: 0.26 } as const;

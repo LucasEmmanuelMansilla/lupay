@@ -13,7 +13,7 @@ Lo familiar es una ventaja: nadie tiene que aprender a leer su plata. Lo propio 
 - Ningún importe supera los 30 puntos con el texto al 100 %. La jerarquía sale del peso y del espacio, no del tamaño.
 - El ojo del saldo oculta los montos **en todas las pantallas**, no solo ahí: saldo, lista de movimientos, «Tu saldo ahora» y «Te van a quedar», y el saldo que ve el superusuario.
 - Un monto oculto se ve `$ ••••` y el lector de pantalla dice «un monto oculto». En la lista conserva el signo.
-- Nunca se oculta lo que se está por enviar o pagar, el comprobante, el detalle de un movimiento, las facturas ni los límites: se abren a propósito y hay que poder revisarlos.
+- Nunca se oculta lo que se está por enviar o pagar, el comprobante, el detalle de un movimiento, las facturas ni los límites: se abren a propósito y hay que poder revisarlos. En el inicio nadie los pidió: ahí la factura también se oculta.
 - El comprobante no muestra el saldo, porque se comparte.
 
 ## Quién es quién
@@ -52,9 +52,17 @@ Un importe se achica solo lo necesario para entrar completo. Nunca se corta ni p
 - En una confirmación, el botón principal dice el verbo y el importe, y «Cancelar» está justo debajo.
 - Desde el 130 % de texto, lo que estaba lado a lado pasa a ir uno debajo del otro.
 
+## Conversación
+
+- Lo que escribe la persona va en una burbuja azul suave, a la derecha. Lo que responde el agente no lleva burbuja: es una tarjeta a todo el ancho y, debajo, una o dos oraciones.
+- El saldo y el ojo están siempre arriba; los accesos directos y el campo para escribir, siempre abajo y por encima del teclado.
+- La conversación se abre por lo último y sigue la respuesta. Si la persona va hacia atrás, se queda donde está.
+- Un detalle se abre en una hoja inferior con un borde fino, porque en oscuro la sombra no se ve.
+- Mientras espera, dice qué está haciendo. Si algo falla, el aviso queda en la conversación y lo escrito vuelve al campo.
+
 ## Movimiento
 
-En M3 las pantallas son quietas. Las animaciones llegan en M4 y M8, con estas reglas:
+Lo que sigue vale desde M4. El resto de las animaciones llega en M8:
 
 - Un bloque nuevo aparece con un fundido corto y un desplazamiento mínimo hacia arriba.
 - Una respuesta al dedo es inmediata y no rebota.

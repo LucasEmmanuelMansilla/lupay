@@ -1,21 +1,31 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Gallery } from '../gallery/gallery';
+import { useRouter } from 'expo-router';
+import { useSessionStatus } from '../api/api-context';
+import { HomeScreen } from '../agent/home-screen';
+import { SignInScreen } from '../features/auth/sign-in-screen';
+import { useHiddenAmounts } from '../features/hidden-amounts';
 
-// The gallery of blocks, until the conversation takes this place in M4.
 export default function HomeRoute() {
   const router = useRouter();
-  const { block, scheme, scale, hidden } = useLocalSearchParams<{
-    block?: string;
-    scheme?: string;
-    scale?: string;
-    hidden?: string;
-  }>();
-  return (
-    <Gallery
-      options={{ block, scheme, scale, hidden }}
-      onChange={(options) => {
-        router.setParams(options);
-      }}
-    />
-  );
+  const status = useSessionStatus();
+  const { hidesAmounts, toggle } = useHiddenAmounts();
+  switch (status) {
+    case 'unknown':
+      return null;
+    case 'signedOut':
+      return <SignInScreen />;
+    case 'signedIn':
+      return (
+        <HomeScreen
+          hidesAmounts={hidesAmounts}
+          onToggleAmounts={toggle}
+          onOpenGallery={
+            __DEV__
+              ? () => {
+                  router.push('/gallery');
+                }
+              : null
+          }
+        />
+      );
+  }
 }

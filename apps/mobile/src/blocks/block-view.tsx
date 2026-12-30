@@ -11,7 +11,7 @@ import { AccountData } from './account-data';
 import { AdminActivity, AdminUser, AdminUserList } from './admin';
 import { Balance } from './balance';
 import { BillList } from './bill-list';
-import { blockCopy } from './copy';
+import { blockCopy, blockShortcuts } from './copy';
 import { useBlockEnvironment } from './environment';
 import { IntentConfirmation } from './intent-confirmation';
 import { Limits } from './limits';
@@ -21,7 +21,13 @@ import { Receipt } from './receipt';
 import { RecipientPicker } from './recipient-picker';
 
 export type BlockViewProps =
-  | { readonly status: 'loading' | 'failed'; readonly type: BlockType }
+  | {
+      readonly status: 'loading';
+      readonly type: BlockType;
+      /** Who or what is being searched. */
+      readonly subject?: string | null;
+    }
+  | { readonly status: 'failed'; readonly type: BlockType }
   /** As it came from the server: it is checked here, before anything is drawn. */
   | { readonly status: 'ready'; readonly block: unknown };
 
@@ -76,46 +82,39 @@ function KnownBlock({ block }: { readonly block: UIBlock }) {
   }
 }
 
-function Refresh({ type }: { readonly type: BlockType }) {
+/** Asks for a block again: without the agent when there is a way, so it works without it. */
+function useAskAgain(type: BlockType) {
   const { onAction } = useBlockEnvironment();
-  return (
-    <TextCommand
-      title="Actualizar"
-      onPress={() => {
-        onAction({ type: 'suggest_message', message: blockCopy[type].retry });
-      }}
-    />
-  );
+  const shortcut = blockShortcuts[type];
+  return () => {
+    onAction(
+      shortcut
+        ? { type: 'run_shortcut', shortcut }
+        : { type: 'suggest_message', message: blockCopy[type].retry },
+    );
+  };
+}
+
+function Refresh({ type }: { readonly type: BlockType }) {
+  const askAgain = useAskAgain(type);
+  return <TextCommand title="Actualizar" onPress={askAgain} />;
 }
 
 function Retry({ type }: { readonly type: BlockType }) {
-  const { onAction } = useBlockEnvironment();
-  return (
-    <Button
-      variant="tonal"
-      title="Pedir de nuevo"
-      onPress={() => {
-        onAction({ type: 'suggest_message', message: blockCopy[type].retry });
-      }}
-    />
-  );
+  const askAgain = useAskAgain(type);
+  return <Button variant="tonal" title="Pedir de nuevo" onPress={askAgain} />;
 }
 
-function Loading({ type }: { readonly type: BlockType }) {
+function Loading({ type, subject }: { readonly type: BlockType; readonly subject: string | null }) {
   const { colors } = useTheme();
+  const text = subject === null ? blockCopy[type].loading : `Buscando a ${subject}`;
   return (
     <Card>
-      <View
-        accessible
-        role="status"
-        aria-busy
-        aria-label={blockCopy[type].loading}
-        style={styles.line}
-      >
+      <View accessible role="status" aria-busy aria-label={text} style={styles.line}>
         <View style={styles.spinner}>
           <ActivityIndicator color={colors.primary} />
         </View>
-        <Text color="soft">{blockCopy[type].loading}</Text>
+        <Text color="soft">{text}</Text>
       </View>
     </Card>
   );
@@ -135,7 +134,7 @@ export function BlockView(props: BlockViewProps) {
   const { now } = useBlockEnvironment();
   if (props.status !== 'ready') {
     return props.status === 'loading' ? (
-      <Loading type={props.type} />
+      <Loading type={props.type} subject={props.subject ?? null} />
     ) : (
       <Notice
         icon="alert"

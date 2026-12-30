@@ -32,7 +32,7 @@ type Props = {
   readonly onChange: (options: GalleryOptions) => void;
 };
 
-/** Every block in every state. It is the home screen until the conversation exists (M4). */
+/** Every block in every state. */
 export function Gallery({ options, onChange }: Props) {
   const { scheme } = options;
   return (
