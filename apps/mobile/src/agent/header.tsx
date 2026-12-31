@@ -25,9 +25,11 @@ function BalanceAmount() {
   return (
     <Pressable
       role="button"
+      aria-label="No pudimos ver tu saldo. Reintentar"
       onPress={() => {
         void refetch();
       }}
+      style={styles.retry}
     >
       <Text variant="strong" color="primary">
         No pudimos verlo. Reintentar
@@ -90,4 +92,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: size.hairline,
   },
   title: { flex: 1 },
+  retry: { minHeight: size.touch, justifyContent: 'center' },
 });

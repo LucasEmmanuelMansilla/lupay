@@ -19,6 +19,8 @@
     "plugins": [
       "expo-router",
       "./plugins/with-cmake-version.mjs",
+      "./plugins/with-local-api.mjs",
+      "./plugins/with-keyboard-exit.mjs",
       "expo-system-ui",
       [
         "expo-font",

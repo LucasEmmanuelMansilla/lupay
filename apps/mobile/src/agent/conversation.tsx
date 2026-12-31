@@ -1,10 +1,4 @@
-import {
-  uiBlockSchema,
-  type BlockAction,
-  type BlockOf,
-  type ConversationResponse,
-  type MeResponse,
-} from '@lupay/contracts';
+import type { BlockAction, BlockOf, ConversationResponse, MeResponse } from '@lupay/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
@@ -12,13 +6,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApi } from '../api/api-context';
 import { createQueries } from '../api/queries';
 import { BlockEnvironmentProvider, type BlockEnvironment } from '../blocks/environment';
+import { parseBlock } from '../blocks/parse-block';
 import { useServerEvents } from '../features/realtime/use-server-events';
 import { useConfirmation } from '../features/step-up/use-confirmation';
 import { useScreenReader } from '../ui/accessibility-settings';
 import { space } from '../ui/theme/tokens';
-import { Composer } from './composer';
+import { useStable } from '../ui/use-stable';
+import { Composer, type ComposerHandle } from './composer';
 import { Header } from './header';
-import { MessageView } from './message-view';
+import { createAppeared, MessageView } from './message-view';
 import { MovementSheet, OlderMovementsSheet } from './movement-sheets';
 import { roleKits } from './role-kit';
 import { TroubleNotice } from './trouble-notice';
@@ -40,7 +36,7 @@ function findIntents(messages: readonly AgentMessage[]) {
   const intents = new Map<string, BlockOf<'intent_confirmation'>['data']>();
   for (const { parts } of messages) {
     for (const part of parts) {
-      const block = part.type === 'data-block' ? uiBlockSchema.safeParse(part.data).data : null;
+      const block = part.type === 'data-block' ? parseBlock(part.data) : null;
       if (block?.type === 'intent_confirmation') {
         intents.set(block.data.intentId, block.data);
       }
@@ -67,10 +63,11 @@ export function Conversation({
   readonly onStartAgain: () => void;
 }) {
   const { Title, Start, chips, hasNews } = roleKits[role];
-  const [draft, setDraft] = useState('');
+  const composer = useRef<ComposerHandle>(null);
+  const [appeared] = useState(() => createAppeared(conversation.messages));
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const agent = useAgent(conversation, (text) => {
-    setDraft((current) => current || text);
+    composer.current?.restore(text);
   });
   const { messages, trouble, runningShortcut, isAnswering, progress } = agent;
   const { send, runShortcut } = agent;
@@ -94,35 +91,39 @@ export function Conversation({
   const lastScroll = useRef({ offset: 0, hidden: 0 });
   const heights = useRef({ content: 0, visible: 0 });
 
-  const onAction = useCallback(
-    (action: BlockAction) => {
-      switch (action.type) {
-        case 'run_shortcut':
+  const onAction = useStable((action: BlockAction) => {
+    switch (action.type) {
+      case 'run_shortcut':
+        isFollowing.current = true;
+        runShortcut(action);
+        break;
+      case 'suggest_message':
+        isFollowing.current = true;
+        send(action.message);
+        break;
+      case 'open_detail':
+        setSheet({ type: 'movement', id: action.id });
+        break;
+      case 'load_more':
+        setSheet({ type: 'older', cursor: action.cursor });
+        break;
+      case 'confirm_intent':
+      case 'cancel_intent': {
+        const intent = intents.get(action.intentId);
+        if (intent) {
           isFollowing.current = true;
-          runShortcut(action);
-          break;
-        case 'suggest_message':
-          isFollowing.current = true;
-          send(action.message);
-          break;
-        case 'open_detail':
-          setSheet({ type: 'movement', id: action.id });
-          break;
-        case 'load_more':
-          setSheet({ type: 'older', cursor: action.cursor });
-          break;
-        case 'confirm_intent':
-        case 'cancel_intent': {
-          const intent = intents.get(action.intentId);
-          if (intent) {
-            isFollowing.current = true;
-            (action.type === 'confirm_intent' ? confirm : cancel)(intent);
-          }
-          break;
+          (action.type === 'confirm_intent' ? confirm : cancel)(intent);
         }
+        break;
       }
-    },
-    [runShortcut, send, confirm, cancel, intents],
+    }
+  });
+  const onStop = useStable(agent.stop);
+  const renderMessage = useCallback(
+    ({ item }: { readonly item: AgentMessage }) => (
+      <MessageView message={item} appeared={appeared} />
+    ),
+    [appeared],
   );
   const environment = useMemo<BlockEnvironment>(
     () => ({ now, hidesAmounts, onToggleAmounts, onAction, statusOf, photoOf: noPhotos }),
@@ -163,7 +164,7 @@ export function Conversation({
           keyboardShouldPersistTaps="handled"
           data={messages}
           keyExtractor={({ id }) => id}
-          renderItem={({ item }) => <MessageView message={item} />}
+          renderItem={renderMessage}
           onScrollBeginDrag={() => {
             isFollowing.current = false;
           }}
@@ -210,18 +211,11 @@ export function Conversation({
           }
         />
         <Composer
+          ref={composer}
           chips={chips}
-          draft={draft}
           isAnswering={isAnswering}
-          onChangeDraft={setDraft}
-          onStop={agent.stop}
-          onShortcut={(shortcut) => {
-            onAction({ type: 'run_shortcut', shortcut });
-          }}
-          onSend={(text) => {
-            setDraft('');
-            onAction({ type: 'suggest_message', message: text });
-          }}
+          onStop={onStop}
+          onAction={onAction}
         />
       </KeyboardAvoidingView>
       {confirmation.sheet}

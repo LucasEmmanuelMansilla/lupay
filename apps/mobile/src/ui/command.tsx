@@ -18,17 +18,25 @@ export function Button({
   title,
   onPress,
   variant = 'primary',
-}: CommandProps & { readonly variant?: keyof typeof variants }) {
+  isBusy,
+}: CommandProps & {
+  readonly variant?: keyof typeof variants;
+  /** Already doing it: the title says so, and pressing again does nothing. */
+  readonly isBusy?: boolean;
+}) {
   const { colors } = useTheme();
   const { ground, text } = variants[variant];
   return (
     <Pressable
       role="button"
+      aria-busy={isBusy}
+      aria-live={isBusy === undefined ? 'off' : 'polite'}
+      disabled={isBusy}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: colors[ground] },
-        pressed && styles.pressed,
+        (pressed || isBusy) && styles.pressed,
       ]}
     >
       <Text variant="strong" color={text} align="center">
@@ -66,6 +74,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'flex-start',
     paddingHorizontal: space.xl,
+    paddingVertical: space.sm,
   },
   pressed: { opacity: 0.7 },
 });

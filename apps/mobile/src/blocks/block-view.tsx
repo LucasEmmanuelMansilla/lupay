@@ -1,4 +1,5 @@
-import { uiBlockSchema, type BlockAction, type BlockType, type UIBlock } from '@lupay/contracts';
+import type { BlockAction, BlockType, UIBlock } from '@lupay/contracts';
+import { memo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Card } from '../ui/card';
 import { Button, TextCommand } from '../ui/command';
@@ -13,12 +14,13 @@ import { AdminActivity, AdminMovementList, AdminUser, AdminUserList } from './ad
 import { activityShortcut, peopleShortcut } from './admin-shortcuts';
 import { Balance } from './balance';
 import { BillList } from './bill-list';
-import { blockCopy, blockShortcuts } from './copy';
+import { blockCopy, blockShortcuts, describeSearch } from './copy';
 import { useBlockEnvironment } from './environment';
 import { IntentConfirmation } from './intent-confirmation';
 import { Limits } from './limits';
 import { MovementDetail, MovementList } from './movements';
 import { AccountNotice, ErrorNotice, RestrictionNotice } from './notices';
+import { parseBlock } from './parse-block';
 import { Receipt } from './receipt';
 import { RecipientPicker } from './recipient-picker';
 
@@ -135,14 +137,16 @@ function Retry({ type }: { readonly type: BlockType }) {
 
 function Loading({ type, subject }: { readonly type: BlockType; readonly subject: string | null }) {
   const { colors } = useTheme();
-  const text = subject === null ? blockCopy[type].loading : `Buscando a ${subject}`;
+  const text = describeSearch(type, subject);
   return (
     <Card>
       <View accessible role="status" aria-busy aria-label={text} style={styles.line}>
         <View style={styles.spinner}>
           <ActivityIndicator color={colors.primary} />
         </View>
-        <Text color="soft">{text}</Text>
+        <View style={styles.text}>
+          <Text color="soft">{text}</Text>
+        </View>
       </View>
     </Card>
   );
@@ -163,7 +167,8 @@ function StaleLine({ block }: { readonly block: UIBlock }) {
   );
 }
 
-export function BlockView(props: BlockViewProps) {
+/** The conversation is drawn again with each word that arrives. What is already there is not. */
+export const BlockView = memo(function BlockView(props: BlockViewProps) {
   const { now } = useBlockEnvironment();
   if (props.status !== 'ready') {
     return props.status === 'loading' ? (
@@ -177,15 +182,14 @@ export function BlockView(props: BlockViewProps) {
       />
     );
   }
-  const parsed = uiBlockSchema.safeParse(props.block);
-  if (!parsed.success) {
+  const block = parseBlock(props.block);
+  if (!block) {
     return (
       <Notice icon="alert" title="Esta versión no puede mostrar esto">
         Actualizá LuPay para verlo. Tu dinero está bien.
       </Notice>
     );
   }
-  const block = parsed.data;
   const isStale = LIVE.has(block.type) && now() - Date.parse(block.asOf) > STALE_AFTER_MS;
   return (
     <View>
@@ -193,10 +197,11 @@ export function BlockView(props: BlockViewProps) {
       <KnownBlock block={block} />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  text: { flexShrink: 1 }, // With large text, the line has to wrap beside the spinner.
   spinner: { width: size.avatar, height: size.avatar, justifyContent: 'center' },
   stale: {
     flexDirection: 'row',

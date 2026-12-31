@@ -92,6 +92,10 @@ export const blockCopy: Readonly<
   },
 };
 
+/** What is being looked for, in words. */
+export const describeSearch = (type: BlockType, subject: string | null) =>
+  subject === null ? blockCopy[type].loading : `Buscando a ${subject}`;
+
 /** The blocks that can be asked for again without the agent. */
 export const blockShortcuts: Readonly<Partial<Record<BlockType, Shortcut>>> = {
   balance: 'balance',
@@ -320,10 +324,14 @@ const UNKNOWN_ERROR: ErrorCopy = {
   help: 'No se movió dinero. Probá de nuevo en un rato.',
 };
 
-export function describeError(code: string, amount: Money | null): ErrorCopy {
+export function describeError(
+  code: string,
+  amount: Money | null,
+  unknown: ErrorCopy = UNKNOWN_ERROR,
+): ErrorCopy {
   const copy = errorCopy.get(code);
   if (typeof copy === 'function') {
-    return amount ? copy(formatMoney(amount)) : UNKNOWN_ERROR;
+    return amount ? copy(formatMoney(amount)) : unknown;
   }
-  return copy ?? UNKNOWN_ERROR;
+  return copy ?? unknown;
 }

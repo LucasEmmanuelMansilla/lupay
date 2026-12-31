@@ -1,11 +1,11 @@
 import { connect, migrate } from './infrastructure/database.ts';
 import { seedDemo } from './seed/seed-demo.ts';
+import { readSeedPassword, SEED_PASSWORD_RULE } from './seed/seed-password.ts';
 
-const MIN_PASSWORD_LENGTH = 12;
+const { LUPAY_DATABASE_URL: url } = process.env;
+const password = readSeedPassword(process.env);
 
-const { LUPAY_DATABASE_URL: url, LUPAY_SEED_PASSWORD: password } = process.env;
-
-if (url && password && password.length >= MIN_PASSWORD_LENGTH) {
+if (url && password !== null) {
   const connection = await connect(url);
   try {
     await migrate(connection);
@@ -15,8 +15,6 @@ if (url && password && password.length >= MIN_PASSWORD_LENGTH) {
     await connection.close();
   }
 } else {
-  console.error(
-    `LUPAY_DATABASE_URL and LUPAY_SEED_PASSWORD (at least ${String(MIN_PASSWORD_LENGTH)} characters) are required`,
-  );
+  console.error(`LUPAY_DATABASE_URL is required and ${SEED_PASSWORD_RULE}`);
   process.exitCode = 1;
 }

@@ -9,22 +9,25 @@ export function IconButton({
   icon,
   onPress,
   tone = 'quiet',
+  isDisabled = false,
 }: {
   readonly name: string;
   readonly icon: IconName;
   readonly onPress: () => void;
   readonly tone?: 'quiet' | 'primary';
+  readonly isDisabled?: boolean;
 }) {
   const { colors } = useTheme();
-  const isPrimary = tone === 'primary';
+  const isPrimary = tone === 'primary' && !isDisabled;
   return (
     <Pressable
       role="button"
       aria-label={name}
+      disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        isPrimary && { backgroundColor: colors.primary },
+        tone === 'primary' && { backgroundColor: isPrimary ? colors.primary : colors.raised },
         pressed && styles.pressed,
       ]}
     >

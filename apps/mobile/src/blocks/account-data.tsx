@@ -6,7 +6,7 @@ import { Facts } from '../ui/facts';
 import { Text } from '../ui/text';
 import { space } from '../ui/theme/tokens';
 import { Avatar } from './avatar';
-import { identifierFact } from './identifier-fact';
+import { identifierFact, taxIdFact } from './identifier-fact';
 
 export function AccountData({ block }: { readonly block: BlockOf<'account_data'> }) {
   const { holderName, alias, identifier, picture, ...account } = block.data;
@@ -32,9 +32,9 @@ export function AccountData({ block }: { readonly block: BlockOf<'account_data'>
           ...(alias ? [{ name: 'Alias', value: alias }] : []),
           ...(identifier ? [identifierFact(kind, identifier.value)] : []),
           { name: 'Cuenta', value: account.accountType },
-          { name: 'Número', value: account.accountNumber },
+          identifierFact('Número', account.accountNumber),
           { name: 'Entidad', value: account.entityName },
-          { name: 'CUIT', value: account.maskedTaxId },
+          taxIdFact(account.maskedTaxId),
         ]}
       />
       <Button

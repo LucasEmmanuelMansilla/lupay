@@ -1,7 +1,7 @@
 import type { MeResponse } from '@lupay/contracts';
 import type { ComponentType } from 'react';
 import { AdminStartingPoints } from './admin-starting-points';
-import type { ShortcutChip } from './composer';
+import type { ComposerChip } from './composer';
 import { AdminTitle, Balance } from './header';
 import { StartingPoints } from './starting-points';
 
@@ -9,7 +9,7 @@ import { StartingPoints } from './starting-points';
 type RoleKit = {
   readonly Title: ComponentType;
   readonly Start: ComponentType;
-  readonly chips: readonly ShortcutChip[];
+  readonly chips: readonly ComposerChip[];
   /** Whether LuPay may change their account while they look at it. */
   readonly hasNews: boolean;
 };
@@ -19,6 +19,7 @@ export const roleKits: Readonly<Record<MeResponse['role'], RoleKit>> = {
     Title: Balance,
     Start: StartingPoints,
     chips: [
+      { title: 'Enviar dinero', draft: 'Quiero enviar ' },
       { title: 'Movimientos', shortcut: 'movements' },
       { title: 'Facturas', shortcut: 'bills' },
       { title: 'Tu CVU y alias', shortcut: 'account' },

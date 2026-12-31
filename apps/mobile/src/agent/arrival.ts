@@ -1,4 +1,7 @@
-import { uiBlockSchema, type BlockType } from '@lupay/contracts';
+import type { BlockType, UIBlock } from '@lupay/contracts';
+import { describeError, restrictionCopy } from '../blocks/copy';
+import { parseBlock } from '../blocks/parse-block';
+import { speakCountdown } from '../ui/format';
 
 const names: Readonly<Record<BlockType, string>> = {
   balance: 'Tu saldo',
@@ -20,6 +23,24 @@ const names: Readonly<Record<BlockType, string>> = {
   account_notice: 'Un aviso sobre tu cuenta',
 };
 
+/** A warning is said whole. Of the rest, only what it is: the person goes there to hear it. */
+function describeBlock({ type, asOf, data }: UIBlock): string {
+  switch (type) {
+    case 'error_notice': {
+      const { title, help } = describeError(data.code, data.amount);
+      return `${title}. ${help}`;
+    }
+    case 'restriction_notice':
+      return `${restrictionCopy[data.scope].title}.`;
+    case 'intent_confirmation': {
+      const time = speakCountdown(Date.parse(data.expiresAt) - Date.parse(asOf));
+      return `${names[type]} en la pantalla. Tenés ${time}.`;
+    }
+    default:
+      return `${names[type]} en la pantalla.`;
+  }
+}
+
 type Part = { readonly type: string; readonly data?: unknown; readonly text?: string };
 
 /** What a screen reader says when an answer arrives. The focus stays where the person left it. */
@@ -29,8 +50,8 @@ export function describeArrival({ parts }: { readonly parts: readonly Part[] }):
       if (type === 'text') {
         return text ? [text] : [];
       }
-      const block = uiBlockSchema.safeParse(data);
-      return block.success ? [`${names[block.data.type]} en la pantalla.`] : [];
+      const block = parseBlock(data);
+      return block ? [describeBlock(block)] : [];
     })
     .join(' ');
 }

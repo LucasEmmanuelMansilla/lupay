@@ -1,7 +1,10 @@
 import { describeError } from '../blocks/copy';
 import { Button } from '../ui/command';
 import { Notice } from '../ui/notice';
+import { useAnnouncement } from '../ui/use-announcement';
 import type { Trouble } from './use-agent';
+
+const DISCONNECTED = { title: 'Se cortó la respuesta', help: 'Lo que llegó quedó guardado.' };
 
 /** What went wrong with the last request, and the way out. */
 export function TroubleNotice({
@@ -16,21 +19,12 @@ export function TroubleNotice({
   readonly onStartAgain: () => void;
 }) {
   const { code, shortcut } = trouble;
-  if (code === 'DISCONNECTED') {
-    return (
-      <Notice
-        icon="alert"
-        tone="warning"
-        title="Se cortó la respuesta"
-        command={<Button variant="tonal" title="Ver la conversación" onPress={onReload} />}
-      >
-        Lo que llegó quedó guardado.
-      </Notice>
-    );
-  }
-  const { title, help } = describeError(code, null);
+  const { title, help } = code === 'DISCONNECTED' ? DISCONNECTED : describeError(code, null);
+  useAnnouncement(`${title}. ${help}`);
   const command =
-    code === 'CONVERSATION_FULL' ? (
+    code === 'DISCONNECTED' ? (
+      <Button variant="tonal" title="Ver la conversación" onPress={onReload} />
+    ) : code === 'CONVERSATION_FULL' ? (
       <Button title="Empezar una nueva" onPress={onStartAgain} />
     ) : shortcut ? (
       <Button variant="tonal" title="Pedir de nuevo" onPress={onRetryShortcut} />

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "db:seed": "pnpm --filter @lupay/api db:seed",
+    "demo": "pnpm --filter @lupay/api demo",
     "eval": "pnpm --filter @lupay/evals eval",
     "verify": "turbo run --continue --concurrency=4 typecheck //#lint //#format:check //#arch //#deadcode //#test:packages @lupay/mobile#test //#secrets //#vulnerabilities",
     "lint": "eslint . --max-warnings 0",

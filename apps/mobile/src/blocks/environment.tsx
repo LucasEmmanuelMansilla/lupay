@@ -46,10 +46,11 @@ export function usePrivateMoney() {
   };
 }
 
-/** The current time, kept up to date while `isTicking`. */
-export function useNow(isTicking: boolean): number {
+/** The current time, kept up to date until that moment. Null for something that no longer waits. */
+export function useNow(until: number | null): number {
   const { now } = useBlockEnvironment();
   const [current, setCurrent] = useState(now);
+  const isTicking = until !== null && current < until;
   useEffect(() => {
     if (!isTicking) {
       return undefined;

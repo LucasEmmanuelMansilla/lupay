@@ -105,7 +105,11 @@ export function PinSheet({
           <PinField name="PIN" value={pin} onChange={setPin} onSubmit={submitPin} isFirst />
           <ProblemHint problem={problem} />
           <View style={styles.commands}>
-            <Button title={isSending ? 'Confirmando' : command} onPress={submitPin} />
+            <Button
+              title={isSending ? 'Confirmando' : command}
+              isBusy={isSending}
+              onPress={submitPin}
+            />
             {offersBiometrics && !isSending ? (
               <Button
                 variant="tonal"
@@ -197,7 +201,7 @@ export function NewPinSheet({
             onSubmit={submit}
           />
           <ProblemHint problem={problem} />
-          <Button title={isSending ? 'Guardando' : command} onPress={submit} />
+          <Button title={isSending ? 'Guardando' : command} isBusy={isSending} onPress={submit} />
         </Card>
       </ScrollView>
     </Sheet>

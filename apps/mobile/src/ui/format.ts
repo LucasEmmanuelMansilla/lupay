@@ -108,11 +108,27 @@ export function formatDue(isoDate: string, now: number): string {
 /** From "2026-12" to "diciembre". */
 export const formatPeriod = (period: string) => nameOf(MONTHS, Number(period.slice(5)) - 1);
 
+function splitCountdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return { minutes: Math.floor(total / 60), seconds: total % 60 };
+}
+
 export function formatCountdown(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const rest = `${String(seconds % 60)} s`;
+  const { minutes, seconds } = splitCountdown(ms);
+  const rest = `${String(seconds)} s`;
   return minutes > 0 ? `${String(minutes)} min ${rest}` : rest;
+}
+
+const count = (value: number, unit: string) => `${String(value)} ${unit}${value === 1 ? '' : 's'}`;
+
+/** The same, in whole words for a screen reader. */
+export function speakCountdown(ms: number): string {
+  const { minutes, seconds } = splitCountdown(ms);
+  const parts = [
+    ...(minutes > 0 ? [count(minutes, 'minuto')] : []),
+    ...(seconds > 0 || minutes === 0 ? [count(seconds, 'segundo')] : []),
+  ];
+  return parts.join(' y ');
 }
 
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
