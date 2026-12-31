@@ -109,9 +109,9 @@ export function createApi({ baseUrl, fetch, storage }: ApiOptions) {
     }
   }
 
-  const postJson = (path: string, body: object) =>
+  const sendJson = (method: 'POST' | 'PUT', path: string, body: object) =>
     sendInTime(path, {
-      method: 'POST',
+      method,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
@@ -122,7 +122,11 @@ export function createApi({ baseUrl, fetch, storage }: ApiOptions) {
     get: async <T>(path: string, schema: Schema<T>): Promise<T> =>
       schema.parse(await (await sendInTime(path)).json()),
     post: async <T>(path: string, body: object, schema: Schema<T>): Promise<T> =>
-      schema.parse(await (await postJson(path, body)).json()),
+      schema.parse(await (await sendJson('POST', path, body)).json()),
+    /** For what answers nothing. */
+    tell: async (method: 'POST' | 'PUT', path: string, body: object): Promise<void> => {
+      await sendJson(method, path, body);
+    },
     session: {
       status: () => status,
       subscribe: (listener: () => void) => {
@@ -136,7 +140,7 @@ export function createApi({ baseUrl, fetch, storage }: ApiOptions) {
         setStatus(cookies === '' ? 'signedOut' : 'signedIn');
       },
       signIn: async (email: string, password: string) => {
-        await postJson('/v1/auth/sign-in/email', { email, password });
+        await sendJson('POST', '/v1/auth/sign-in/email', { email, password });
         setStatus('signedIn');
       },
       /** The phone forgets the session even when the server cannot be told. */

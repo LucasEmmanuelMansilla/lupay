@@ -73,6 +73,17 @@ export const billSchema = z.strictObject({
   secondDueOn: z.iso.date(),
 });
 
+/** An intent that is still being drafted never leaves the server. */
+export const intentStatusSchema = z.enum([
+  'awaiting_confirmation',
+  'confirmed',
+  'settled',
+  'failed',
+  'expired',
+  'cancelled',
+  'superseded',
+]);
+
 /** What the app can ask for without the model. It answers with the same blocks. */
 export const shortcutSchema = z.enum(['balance', 'movements', 'bills', 'account', 'limits']);
 

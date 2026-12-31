@@ -167,6 +167,46 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
     'BILL_ALREADY_PAID',
     { title: 'Esa factura ya está paga', help: 'El pago figura en tus movimientos.' },
   ],
+  [
+    'ALIAS_UNCHANGED',
+    { title: 'Ese ya es tu alias', help: 'Si querés cambiarlo, elegí uno distinto.' },
+  ],
+  ['BILL_NOT_FOUND', { title: 'No encontramos esa factura', help: 'Mirá la lista de facturas.' }],
+  [
+    'INTENT_EXPIRED',
+    { title: 'La operación se venció', help: 'No se movió dinero. Pedila de nuevo.' },
+  ],
+  [
+    'INTENT_SUPERSEDED',
+    {
+      title: 'Cambió algún dato de la operación',
+      help: 'No se movió dinero. Pedila de nuevo y revisá los datos.',
+    },
+  ],
+  [
+    'INTENT_NOT_PENDING',
+    { title: 'Esa operación ya terminó', help: 'Mirá en la tarjeta cómo quedó.' },
+  ],
+  [
+    'INTENT_CONTENT_MISMATCH',
+    { title: 'No pudimos comprobar la operación', help: 'No se movió dinero. Pedila de nuevo.' },
+  ],
+  [
+    'PIN_INCORRECT',
+    { title: 'Ese no es tu PIN', help: 'Probá de nuevo. Si lo olvidaste, podés elegir otro.' },
+  ],
+  [
+    'PIN_INVALID',
+    {
+      title: 'Ese PIN es fácil de adivinar',
+      help: 'No uses números repetidos ni seguidos, como 111111 o 123456.',
+    },
+  ],
+  [
+    'PASSWORD_INCORRECT',
+    { title: 'Esa no es tu contraseña', help: 'Es la que usás para ingresar a LuPay.' },
+  ],
+  ['TOO_MANY_ATTEMPTS', { title: 'Fueron muchos intentos', help: 'Esperá unos minutos.' }],
   ['ACCOUNT_IS_OWN', { title: 'Esa cuenta es tuya', help: 'Elegí otra cuenta de destino.' }],
   [
     'AGENT_UNAVAILABLE',

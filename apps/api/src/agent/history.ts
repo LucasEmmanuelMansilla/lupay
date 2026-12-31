@@ -1,7 +1,14 @@
-import type { ChatMessage, ChatPart } from '@lupay/contracts';
+import {
+  uiBlockSchema,
+  type ChatMessage,
+  type ChatPart,
+  type IntentsResponse,
+} from '@lupay/contracts';
 import { modelMessageSchema, type ModelMessage } from 'ai';
 import { z } from 'zod';
+import type { Outcome } from '../application/confirm-intent.ts';
 import type { StoredMessage } from '../application/ports.ts';
+import type { BlockPresenter } from './blocks.ts';
 
 const userContent = z.object({ text: z.string() });
 
@@ -21,7 +28,21 @@ const assistantContent = z.object({
   model: z.string().nullable(),
 });
 
-const systemContent = z.object({ type: z.literal('alias_changed'), alias: z.string() });
+/** What happened outside the conversation. The model learns about it with the next question. */
+const systemContent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('alias_changed'), alias: z.string() }),
+  z.object({
+    type: z.literal('intent_outcome'),
+    intentId: z.string(),
+    status: z.enum(['settled', 'failed', 'cancelled']),
+    /** Why it failed. */
+    code: z.string().nullable(),
+    /** What the app shows: the receipt or the problem. */
+    block: z.object({ id: z.string(), data: z.unknown() }).nullable(),
+  }),
+]);
+
+type News = z.infer<typeof systemContent>;
 
 const modelMessages = z.array(modelMessageSchema);
 
@@ -35,19 +56,89 @@ export const assistantMessage = (
   model: model && JSON.stringify(model),
 });
 
+/** How an operation ended, as data of the server and never as something the model said. */
+export function outcomeMessage(outcome: Outcome, present: BlockPresenter): News {
+  const { intentId, status } = outcome;
+  const describe = () => {
+    switch (outcome.status) {
+      case 'settled':
+        return { code: null, shown: present.receipt(outcome) };
+      case 'failed':
+        return { code: outcome.error.code, shown: present.problem(outcome.error) };
+      case 'cancelled':
+        return { code: null, shown: null };
+    }
+  };
+  const { code, shown } = describe();
+  return {
+    type: 'intent_outcome',
+    intentId,
+    status,
+    code,
+    block: shown && { id: shown.id, data: shown },
+  };
+}
+
+function toOutcome({ id, content }: StoredMessage): ChatMessage[] {
+  const news = systemContent.parse(content);
+  return news.type === 'intent_outcome' && news.block
+    ? [{ id: id.toString(), role: 'assistant', parts: [{ type: 'data-block', ...news.block }] }]
+    : [];
+}
+
 export function toChatMessages(rows: readonly StoredMessage[]): ChatMessage[] {
-  return rows.flatMap(({ id, role, content }): ChatMessage[] => {
-    switch (role) {
+  const shown: ChatMessage[] = [];
+  let isAnswering = false;
+  /** Someone may confirm while the agent is still writing. The receipt goes after the card. */
+  let waiting: ChatMessage[] = [];
+  const showWaiting = () => {
+    shown.push(...waiting);
+    waiting = [];
+  };
+  for (const row of rows) {
+    const id = row.id.toString();
+    switch (row.role) {
       case 'user': {
-        const { text } = userContent.parse(content);
-        return [{ id: id.toString(), role, parts: [{ type: 'text', text }] }];
+        showWaiting();
+        const { text } = userContent.parse(row.content);
+        shown.push({ id, role: row.role, parts: [{ type: 'text', text }] });
+        isAnswering = true;
+        break;
       }
       case 'assistant':
-        return [{ id: id.toString(), role, parts: assistantContent.parse(content).parts }];
+        shown.push({ id, role: row.role, parts: assistantContent.parse(row.content).parts });
+        showWaiting();
+        isAnswering = false;
+        break;
       case 'system':
-        return [];
+        (isAnswering ? waiting : shown).push(...toOutcome(row));
+        break;
     }
-  });
+  }
+  showWaiting();
+  return shown;
+}
+
+/** The cards were saved when they were waiting. This says how each one is now. */
+export function withCurrentStatus(
+  messages: readonly ChatMessage[],
+  intents: IntentsResponse['intents'],
+): ChatMessage[] {
+  const statuses = new Map(intents.map(({ intentId, status }) => [intentId, status]));
+  const update = (part: ChatPart): ChatPart => {
+    const block = part.type === 'data-block' ? uiBlockSchema.safeParse(part.data) : null;
+    if (
+      part.type !== 'data-block' ||
+      !block?.success ||
+      block.data.type !== 'intent_confirmation'
+    ) {
+      return part;
+    }
+    const { data } = block.data;
+    const status = statuses.get(data.intentId) ?? 'expired';
+    return { ...part, data: { ...block.data, data: { ...data, status } } };
+  };
+  return messages.map((message) => ({ ...message, parts: message.parts.map(update) }));
 }
 
 const clock = new Intl.DateTimeFormat('es-AR', {
@@ -56,12 +147,27 @@ const clock = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires',
 });
 
-function describeContext(at: number, aliases: readonly string[]): string {
-  const alias = aliases.at(-1);
-  const news = alias
+function describeOutcome({ intentId, status, code }: Extract<News, { type: 'intent_outcome' }>) {
+  switch (status) {
+    case 'settled':
+      return ` La persona confirmó la operación ${intentId} y ya se hizo.`;
+    case 'failed':
+      return ` La persona confirmó la operación ${intentId}, pero no se pudo hacer: ${String(code)}.`;
+    case 'cancelled':
+      return ` La persona canceló la operación ${intentId}.`;
+  }
+}
+
+/** Never change the text of what already exists: the model saw it, and its memory only grows. */
+function describeContext(at: number, news: readonly News[]): string {
+  const alias = news.findLast((item) => item.type === 'alias_changed')?.alias;
+  const aliasNews = alias
     ? ` El alias de la cuenta cambió desde el mensaje anterior: ahora es ${alias}.`
     : '';
-  return `Contexto de LuPay. Fecha y hora en Argentina: ${clock.format(at)}.${news}`;
+  const outcomes = news.flatMap((item) =>
+    item.type === 'intent_outcome' ? [describeOutcome(item)] : [],
+  );
+  return `Contexto de LuPay. Fecha y hora en Argentina: ${clock.format(at)}.${aliasNews}${outcomes.join('')}`;
 }
 
 /**
@@ -70,11 +176,11 @@ function describeContext(at: number, aliases: readonly string[]): string {
  */
 export function toModelMessages(rows: readonly StoredMessage[]): ModelMessage[] {
   const messages: ModelMessage[] = [];
-  let news: string[] = [];
+  let news: News[] = [];
   let question: { readonly said: ModelMessage[]; readonly newsCount: number } | null = null;
   for (const { role, content, createdAt } of rows) {
     if (role === 'system') {
-      news.push(systemContent.parse(content).alias);
+      news.push(systemContent.parse(content));
     } else if (role === 'user') {
       const { text } = userContent.parse(content);
       question = {

@@ -1,5 +1,6 @@
 import {
   shortcutResponseSchema,
+  type ChatMessage,
   type ChatProgress,
   type ConversationResponse,
   type Shortcut,
@@ -45,6 +46,10 @@ export function useAgent(
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [runningShortcut, setRunningShortcut] = useState<Shortcut | null>(null);
   const lastSent = useRef('');
+  const turn = useRef(0);
+  const isBusy = useRef(false);
+  /** Receipts that came while the agent was writing. They wait, so as not to break its answer. */
+  const arrived = useRef<readonly ChatMessage[]>([]);
 
   const refreshWallet = () => {
     void queryClient.invalidateQueries({ queryKey: [WALLET] });
@@ -84,7 +89,24 @@ export function useAgent(
     await chat.stop();
     setProgress(null);
     lastSent.current = text;
-    await chat.sendMessage({ text });
+    const current = ++turn.current;
+    isBusy.current = true;
+    try {
+      await chat.sendMessage({ text });
+    } finally {
+      if (turn.current === current) {
+        isBusy.current = false;
+        showArrived();
+      }
+    }
+  }
+
+  function showArrived() {
+    const messages = arrived.current;
+    if (!isBusy.current && messages.length > 0) {
+      arrived.current = [];
+      chat.setMessages((current) => [...current, ...messages]);
+    }
   }
 
   async function runShortcut(shortcut: Shortcut) {
@@ -118,6 +140,21 @@ export function useAgent(
     runningShortcut,
     send: (text: string) => {
       void send(text);
+    },
+    /** Adds what the server left in the conversation outside the chat, like a receipt. */
+    receive: (messages: readonly ChatMessage[]) => {
+      setTrouble(null);
+      arrived.current = [...arrived.current, ...messages];
+      showArrived();
+      refreshWallet();
+      const last = messages.at(-1);
+      if (last) {
+        AccessibilityInfo.announceForAccessibility(describeArrival(last));
+      }
+    },
+    report: (code: string) => {
+      setTrouble({ code, shortcut: null });
+      refreshWallet();
     },
     stop: () => {
       void chat.stop();

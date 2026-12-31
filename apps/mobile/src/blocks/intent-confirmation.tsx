@@ -27,8 +27,9 @@ const closedCopy: Readonly<Record<Closed, { readonly title: string; readonly hel
 };
 
 export function IntentConfirmation({ block }: { readonly block: BlockOf<'intent_confirmation'> }) {
-  const { onAction } = useBlockEnvironment();
-  const { intentId, status, expiresAt, operation } = block.data;
+  const { onAction, statusOf } = useBlockEnvironment();
+  const { intentId, expiresAt, operation } = block.data;
+  const status = statusOf(intentId) ?? block.data.status;
   const isAwaiting = status === 'awaiting_confirmation';
   const now = useNow(isAwaiting);
   const remaining = Date.parse(expiresAt) - now;

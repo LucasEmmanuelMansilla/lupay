@@ -1,12 +1,11 @@
 import type { Instant } from './calendar-date.ts';
+import type { Capability, RestrictionScope } from './capability.ts';
 import type { DomainError } from './errors.ts';
 import { err, ok, type Result } from './result.ts';
 
-export type Capability = 'transfers' | 'bill_payments' | 'alias_change' | 'login';
-
 type RestrictionDetails = {
   readonly id: string;
-  readonly scope: Capability | 'all';
+  readonly scope: RestrictionScope;
   /** Internal note: never shown to the restricted person. */
   readonly reason: string;
   readonly authorId: string;
@@ -59,7 +58,14 @@ export function checkCapability(
   capability: Capability,
   now: Instant,
 ): Result<void, DomainError> {
-  return restrictions.some((restriction) => restriction.blocks(capability, now))
-    ? err({ code: 'CAPABILITY_BLOCKED' })
-    : ok(undefined);
+  const endOf = ({ details }: Restriction) => details.expiresAt ?? Number.POSITIVE_INFINITY;
+  // With several at once, the one that ends last is the one that matters to the person.
+  const [last] = restrictions
+    .filter((restriction) => restriction.blocks(capability, now))
+    .sort((a, b) => (endOf(a) < endOf(b) ? 1 : -1));
+  if (!last) {
+    return ok(undefined);
+  }
+  const { scope, expiresAt } = last.details;
+  return err({ code: 'CAPABILITY_BLOCKED', scope, expiresAt });
 }

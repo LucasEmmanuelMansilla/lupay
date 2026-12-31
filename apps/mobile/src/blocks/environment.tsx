@@ -1,4 +1,4 @@
-import type { BlockAction, Money } from '@lupay/contracts';
+import type { BlockAction, IntentStatus, Money } from '@lupay/contracts';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import {
@@ -15,6 +15,8 @@ export type BlockEnvironment = {
   readonly hidesAmounts: boolean;
   readonly onToggleAmounts: () => void;
   readonly onAction: (action: BlockAction) => void;
+  /** How an operation is now. Null when there is nothing newer than what the card says. */
+  readonly statusOf: (intentId: string) => IntentStatus | null;
   /** Finds a photo by its id. Null while it is not available: the icon takes its place. */
   readonly photoOf: (photoId: string) => ImageSourcePropType | null;
 };

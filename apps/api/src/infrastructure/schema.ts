@@ -63,6 +63,7 @@ export const verifications = pgTable('verifications', {
   updatedAt: instant('updated_at').notNull(),
 });
 
+/** Of passwords, and also of PINs: `email_hash` is the hash of whatever is being guessed. */
 export const signInAttempts = pgTable('sign_in_attempts', {
   emailHash: text('email_hash').primaryKey(),
   failures: integer('failures').notNull(),
@@ -170,7 +171,9 @@ export const contacts = pgTable(
 export const intents = pgTable('intents', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(),
-  capability: text('capability'),
+  capability: text('capability', {
+    enum: ['transfers', 'bill_payments', 'alias_change', 'login'],
+  }),
   targetAccountId: text('target_account_id'),
   content: jsonb('content').notNull(),
   contentHash: text('content_hash').notNull(),
@@ -188,6 +191,23 @@ export const intents = pgTable('intents', {
   }).notNull(),
   createdAt: instant('created_at').notNull(),
   expiresAt: instant('expires_at'),
+  subject: text('subject').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  nonce: text('nonce').notNull(),
+  outcomeMessageId: wholeNumber('outcome_message_id'),
+});
+
+export const pins = pgTable('pins', {
+  userId: text('user_id').primaryKey(),
+  hash: text('hash').notNull(),
+  changedAt: instant('changed_at').notNull(),
+});
+
+export const devices = pgTable('devices', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  createdAt: instant('created_at').notNull(),
+  revokedAt: instant('revoked_at'),
 });
 
 export const conversations = pgTable('conversations', {
@@ -224,7 +244,14 @@ export const auditLog = pgTable('audit_log', {
   actorUserId: text('actor_user_id'),
   channel: text('channel', { enum: ['app', 'agent', 'system'] }).notNull(),
   action: text('action', {
-    enum: ['alias_change', 'transfer', 'bill_payment', 'balance_adjustment'],
+    enum: [
+      'alias_change',
+      'transfer',
+      'bill_payment',
+      'balance_adjustment',
+      'pin_change',
+      'device_registration',
+    ],
   }).notNull(),
   accountId: text('account_id').notNull(),
   previousValue: jsonb('previous_value').$type<Readonly<Record<string, string>>>(),

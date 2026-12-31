@@ -1,7 +1,14 @@
 import { asc, desc, eq, sql } from 'drizzle-orm';
-import type { Store } from '../application/ports.ts';
+import type { Store, StoredMessage } from '../application/ports.ts';
 import type { Database } from './database.ts';
 import { agentUsage, conversations, messages } from './schema.ts';
+
+const toMessage = (row: typeof messages.$inferSelect): StoredMessage => ({
+  id: row.id,
+  role: row.role,
+  content: row.content,
+  createdAt: row.createdAt.getTime(),
+});
 
 export function conversationStore(db: Database): Store['conversations'] {
   return {
@@ -30,12 +37,11 @@ export function conversationStore(db: Database): Store['conversations'] {
         .from(messages)
         .where(eq(messages.conversationId, id))
         .orderBy(asc(messages.id));
-      return rows.map((row) => ({
-        id: row.id,
-        role: row.role,
-        content: row.content,
-        createdAt: row.createdAt.getTime(),
-      }));
+      return rows.map(toMessage);
+    },
+    async messageOf(id) {
+      const [row] = await db.select().from(messages).where(eq(messages.id, id));
+      return row ? toMessage(row) : null;
     },
     async append(id, { role, content, createdAt }) {
       const [row] = await db

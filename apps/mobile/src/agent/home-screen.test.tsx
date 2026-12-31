@@ -65,7 +65,7 @@ async function open(
 ) {
   const calls: { readonly route: string; readonly body: unknown }[] = [];
   const handlers: Record<string, Handler> = {
-    'GET /v1/me': () => json({ userId: 'ana', role }),
+    'GET /v1/me': () => json({ userId: 'ana', role, hasPin: true }),
     'GET /v1/conversations/latest': () => json({ conversationId: CONVERSATION, messages: saved }),
     'GET /v1/balance': () => json({ balance: { amountMinor: '1234500', currency: ARS } }),
     'GET /v1/bills': () => json({ bills: [] }),

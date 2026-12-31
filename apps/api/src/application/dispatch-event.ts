@@ -6,8 +6,8 @@ async function onAliasChanged(
   { store, now }: Pick<Dependencies, 'store' | 'now'>,
   event: DomainEvent,
 ): Promise<Notification | null> {
-  await store.intents.supersedePendingTo(event.accountId);
   const account = await store.accounts.byId(event.accountId);
+  await store.intents.supersedePendingTo(event.accountId, account?.alias ?? null);
   if (!account?.userId || !account.alias) {
     return null;
   }

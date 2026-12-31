@@ -10,6 +10,7 @@ import { createUIMessageStreamResponse, type ModelMessage } from 'ai';
 import type { Actor, StoredMessage } from '../application/ports.ts';
 import type { Session } from '../application/session.ts';
 import type { UseCases } from '../application/use-cases.ts';
+import { presentIntents } from '../presentation/wallet.ts';
 import type { AgentModel } from './agent-model.ts';
 import { createBlockPresenter } from './blocks.ts';
 import { createFinder, type Finder, type Finding, type ToolName } from './findings.ts';
@@ -19,10 +20,11 @@ import {
   toChatMessages,
   toModelMessages,
   userMessage,
+  withCurrentStatus,
 } from './history.ts';
 import { runTurn, type ChatChunk, type TurnResult } from './run-turn.ts';
 import { mentionsSecret } from './secrets.ts';
-import { createReadTools } from './tools.ts';
+import { createTools } from './tools.ts';
 import { createTurnLock } from './turn-lock.ts';
 
 const MAX_MEMORY_CHARACTERS = 200_000;
@@ -31,7 +33,7 @@ const SECRET_WARNING =
   'Borré tu mensaje porque parecía tener una clave o un código. No lo escribas acá ni se lo pases a nadie: LuPay nunca te lo va a pedir por el chat.';
 
 type AssistantDependencies = {
-  readonly useCases: Pick<UseCases, 'queries' | 'conversations'>;
+  readonly useCases: Pick<UseCases, 'queries' | 'conversations' | 'intents'>;
   /** Null when the server runs without a model: the shortcuts still work. */
   readonly agentModel: AgentModel | null;
   readonly budget: { readonly personMicros: bigint; readonly everyoneMicros: bigint };
@@ -102,14 +104,20 @@ const actorOf = ({ userId }: Session): Actor => ({ userId, channel: 'agent' });
 /** The conversation of a person with the agent, and the shortcuts that do not need it. */
 export function createAssistant(deps: AssistantDependencies) {
   const { agentModel, budget, newId, now, log } = deps;
-  const { conversations, queries } = deps.useCases;
+  const { conversations, queries, intents } = deps.useCases;
   const present = createBlockPresenter({ newId, now });
   const lock = createTurnLock();
 
-  const finderFor = (actor: Actor) =>
+  const finderFor = (actor: Actor, conversationId: string) =>
     createFinder(
-      { queries, present, allowSearch: deps.allowSearch, reportFailure: log.failure },
-      actor,
+      {
+        queries,
+        prepare: intents.prepare,
+        present,
+        allowSearch: deps.allowSearch,
+        reportFailure: log.failure,
+      },
+      { actor, conversationId },
     );
 
   async function save(
@@ -145,7 +153,7 @@ export function createAssistant(deps: AssistantDependencies) {
     const result = await runTurn({
       agentModel: model,
       messages,
-      tools: createReadTools(finderFor(actor)),
+      tools: createTools(finderFor(actor, conversationId)),
       present,
       write,
       signal,
@@ -218,7 +226,15 @@ export function createAssistant(deps: AssistantDependencies) {
         return err({ code: 'CONVERSATION_NOT_FOUND' });
       }
       const rows = await conversations.read(actor, { conversationId });
-      return rows.ok ? ok({ conversationId, messages: toChatMessages(rows.value) }) : rows;
+      if (!rows.ok) {
+        return rows;
+      }
+      const states = await intents.list(actor, { conversationId });
+      if (!states.ok) {
+        return states;
+      }
+      const messages = withCurrentStatus(toChatMessages(rows.value), presentIntents(states.value));
+      return ok({ conversationId, messages });
     },
 
     /** Answers a message. The signal ends when the person stops the answer or leaves. */
@@ -303,7 +319,7 @@ export function createAssistant(deps: AssistantDependencies) {
       }
       try {
         const { text, toolName, input, find } = SHORTCUTS[shortcut];
-        const { block, forModel } = await find(finderFor(actor));
+        const { block, forModel } = await find(finderFor(actor, conversationId));
         const shown = block ?? present.error('INTERNAL_ERROR');
         const call = { toolCallId: `shortcut_${newId().replaceAll('-', '')}`, toolName };
         const memory: ModelMessage[] = [

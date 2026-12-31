@@ -3,6 +3,7 @@ import {
   balanceResponseSchema,
   billsResponseSchema,
   conversationResponseSchema,
+  intentsResponseSchema,
   meResponseSchema,
   movementSchema,
   movementsResponseSchema,
@@ -39,6 +40,16 @@ export const createQueries = (api: Api) => ({
     },
   }),
   startConversation: () => startConversation(api),
+  /** How the operations of a conversation are now. The cards keep what they were at first. */
+  intents: (conversationId: string) =>
+    queryOptions({
+      queryKey: [WALLET, 'intents', conversationId],
+      queryFn: () =>
+        api.get(
+          `/v1/conversations/${encodeURIComponent(conversationId)}/intents`,
+          intentsResponseSchema,
+        ),
+    }),
   balance: queryOptions({
     queryKey: [WALLET, 'balance'],
     queryFn: () => api.get('/v1/balance', balanceResponseSchema),

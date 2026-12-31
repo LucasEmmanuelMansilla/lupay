@@ -10,8 +10,9 @@ import { eq } from 'drizzle-orm';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { toChatMessages } from './history.ts';
 import { agentUsage, messages } from '../infrastructure/schema.ts';
-import { createTestWallet, type Person, type TestWallet } from '../test-support.ts';
+import { createTestWallet, TEST_PASSWORD, type Person, type TestWallet } from '../test-support.ts';
 
 type Model = MockLanguageModelV4;
 type CallOptions = Parameters<Model['doStream']>[0];
@@ -187,7 +188,7 @@ describe('an answer', () => {
     expect(third?.prompt[0]).toEqual(prompts[0]?.prompt[0]);
   });
 
-  it('gives the model only tools that read, and none that names a person or a role', async () => {
+  it('gives the model tools that read or prepare, none that confirms or names a person or a role', async () => {
     const { ask } = await converse(await wallet.createPerson());
     script = [say('Hola.')];
     await (await ask('hola')).text();
@@ -200,6 +201,9 @@ describe('an answer', () => {
       'listBills',
       'searchRecipient',
       'getLimits',
+      'prepareTransfer',
+      'prepareBillPayment',
+      'prepareAliasChange',
     ]);
     expect(tools.every((tool) => tool.type === 'function' && tool.strict === true)).toBe(true);
     const inputs = tools.map((tool) => (tool.type === 'function' ? tool.inputSchema : null));
@@ -211,6 +215,110 @@ async function accountOf(person: Person) {
   const account = await wallet.queries.getAccountData(person.actor);
   return { identifier: (account.ok && account.value.identifier?.value) || '' };
 }
+
+describe('operations', () => {
+  const PIN = '274951';
+  const amount = '1000.00';
+  const transferTo = ({ alias }: Person) =>
+    use('prepareTransfer', { to: alias, amount, note: null, replaces: null });
+
+  const blocksIn = (shown: readonly ChatMessage[]) =>
+    shown.flatMap(({ parts }) =>
+      parts.flatMap((part) => (part.type === 'data-block' ? [uiBlockSchema.parse(part.data)] : [])),
+    );
+  const cardIn = (shown: readonly ChatMessage[]) => {
+    const card = blocksIn(shown).findLast((block) => block.type === 'intent_confirmation');
+    if (!card) {
+      throw new Error('There is no card to confirm');
+    }
+    return card.data;
+  };
+
+  it('prepares a card with data of the server, and only the person confirms it', async () => {
+    const ana = await wallet.createPerson({ balanceMinor: 500_000n });
+    const beto = await wallet.createPerson();
+    const { client, ask, history } = await converse(ana);
+    await client('/v1/pin', {
+      method: 'PUT',
+      body: JSON.stringify({ password: TEST_PASSWORD, pin: PIN }),
+    });
+    script = [transferTo(beto), say('Revisá los datos y confirmá en la tarjeta.')];
+    await (await ask('pasale mil a beto')).text();
+    const card = cardIn(await history());
+    expect(card).toMatchObject({
+      status: 'awaiting_confirmation',
+      operation: { amount: { amountMinor: '100000' }, recipient: { holderName: beto.name } },
+    });
+    // The model can talk about it, but it does not have what is needed to confirm it.
+    const seen = JSON.stringify(prompts);
+    expect(seen).toContain(card.intentId);
+    expect(seen).not.toContain(card.contentHash);
+    expect(seen).not.toContain(card.nonce);
+
+    // Writing yes does nothing.
+    script = [say('Se confirma en la tarjeta.')];
+    await (await ask('sí, dale, confirmá')).text();
+    expect(await wallet.balanceOf(ana)).toBe(500_000n);
+
+    const { intentId, contentHash, nonce } = card;
+    const proof = { method: 'pin', pin: PIN };
+    const path = `/v1/intents/${intentId}/confirm`;
+    expect((await post(client, path, { contentHash, nonce, proof })).status).toBe(200);
+    expect(await wallet.balanceOf(ana)).toBe(400_000n);
+    expect(cardIn(await history()).status).toBe('settled');
+    expect(blocksIn(await history()).at(-1)?.type).toBe('receipt');
+
+    // With the next question, the model learns how it ended.
+    script = [say('Ya se envió.')];
+    await (await ask('¿salió?')).text();
+    expect(JSON.stringify(prompts.at(-1)?.prompt)).toContain(
+      `La persona confirmó la operación ${intentId} y ya se hizo.`,
+    );
+  });
+
+  it('shows why something cannot be prepared, without a card to confirm', async () => {
+    const ana = await wallet.createPerson({ balanceMinor: 40_000n });
+    const beto = await wallet.createPerson();
+    const { ask, history } = await converse(ana);
+    script = [transferTo(beto), say('No te alcanza el saldo.')];
+    await (await ask('pasale mil a beto')).text();
+    expect(blocksIn(await history())).toMatchObject([
+      {
+        type: 'error_notice',
+        data: { code: 'INSUFFICIENT_FUNDS', amount: { amountMinor: '60000' } },
+      },
+    ]);
+    await wallet.restrict(ana, 'transfers');
+    script = [transferTo(beto), say('No podés enviar dinero por ahora.')];
+    await (await ask('probá de nuevo')).text();
+    expect(blocksIn(await history()).at(-1)).toMatchObject({
+      type: 'restriction_notice',
+      data: { scope: 'transfers' },
+    });
+    expect(JSON.stringify(prompts)).not.toContain('Nota interna');
+  });
+
+  it('a receipt that arrives while the agent writes goes after its card', () => {
+    const row = (id: bigint, role: 'user' | 'assistant' | 'system', content: object) => ({
+      id,
+      role,
+      content,
+      createdAt: 0,
+    });
+    const shown = toChatMessages([
+      row(1n, 'user', { text: 'hola' }),
+      row(2n, 'system', {
+        type: 'intent_outcome',
+        intentId: 'x',
+        status: 'settled',
+        code: null,
+        block: { id: 'receipt', data: {} },
+      }),
+      row(3n, 'assistant', { parts: [{ type: 'text', text: 'Listo.' }], model: null }),
+    ]);
+    expect(shown.map(({ id }) => id)).toEqual(['1', '3', '2']);
+  });
+});
 
 describe('attacks', () => {
   it('rejects a request that brings its own history, results or approvals', async () => {

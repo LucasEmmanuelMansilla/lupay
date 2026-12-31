@@ -6,9 +6,9 @@ import { APIError } from 'better-auth/api';
 import { and, eq, gt } from 'drizzle-orm';
 import type { Store } from '../application/ports.ts';
 import type { Authentication } from '../application/session.ts';
+import type { AttemptGuard } from './attempt-guard.ts';
 import type { Database } from './database.ts';
 import { credentials, sessions, users, verifications } from './schema.ts';
-import { createSignInGuard } from './sign-in-guard.ts';
 
 const SUPERUSER_IDLE_SECONDS = 10 * 60;
 const DAY_SECONDS = 24 * 60 * 60;
@@ -40,10 +40,10 @@ export function createAuth(options: {
   readonly store: Store;
   readonly now: () => number;
   readonly newId: () => string;
+  readonly guard: AttemptGuard;
   readonly config: AuthConfig;
 }) {
-  const { db, store, now, config } = options;
-  const guard = createSignInGuard(db, now);
+  const { db, store, now, guard, config } = options;
   const idleSeconds = config.sessionIdleMinutes * 60;
 
   const isLoginBlocked = async (userId: string) =>

@@ -6,6 +6,8 @@ const SENSITIVE = [
   'token',
   'secret',
   'pin',
+  'signature',
+  'nonce',
   'email',
   'alias',
   'identifier',

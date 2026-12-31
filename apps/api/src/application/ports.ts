@@ -3,8 +3,11 @@ import type {
   CalendarDate,
   DomainError,
   Instant,
+  Intent,
+  IntentStatus,
   LedgerTransaction,
   Money,
+  Pin,
   Restriction,
   Result,
   TransferNote,
@@ -69,7 +72,13 @@ export type AuditRecord = {
   readonly occurredAt: Instant;
   readonly actorUserId: string | null;
   readonly channel: Actor['channel'] | 'system';
-  readonly action: 'alias_change' | 'transfer' | 'bill_payment' | 'balance_adjustment';
+  readonly action:
+    | 'alias_change'
+    | 'transfer'
+    | 'bill_payment'
+    | 'balance_adjustment'
+    | 'pin_change'
+    | 'device_registration';
   readonly accountId: string;
   readonly previousValue: Readonly<Record<string, string>> | null;
   readonly newValue: Readonly<Record<string, string>>;
@@ -90,6 +99,59 @@ export type AgentUsage = {
   readonly cachedInputTokens: bigint;
   readonly outputTokens: bigint;
   readonly costMicros: bigint;
+};
+
+/** What an intent will do, and nothing else: its fingerprint is what the person confirms. */
+export type OperationContent =
+  | {
+      readonly kind: 'transfer';
+      readonly toAccountId: string;
+      readonly toHolderName: string;
+      readonly toAlias: string;
+      /** Empty when the account has none. */
+      readonly toIdentifier: string;
+      readonly amountMinor: string;
+      readonly note: string;
+    }
+  | {
+      readonly kind: 'bill_payment';
+      readonly billId: string;
+      readonly billerAccountId: string;
+      readonly amountMinor: string;
+    }
+  | { readonly kind: 'alias_change'; readonly currentAlias: string; readonly nextAlias: string };
+
+export type StoredIntent = {
+  readonly intent: Intent;
+  readonly content: OperationContent;
+  readonly subject: string;
+  readonly targetAccountId: string | null;
+  readonly conversationId: string;
+  readonly nonce: string;
+  readonly createdAt: Instant;
+  /** The message that told how it ended. */
+  readonly outcomeMessageId: bigint | null;
+};
+
+/** The exact thing a phone signs, or a PIN approves. */
+export type Confirmation = {
+  readonly intentId: string;
+  readonly contentHash: string;
+  readonly nonce: string;
+};
+
+/**
+ * What proves who is there. Every attempt counts before it is checked, so that trying many at the
+ * same time does not help.
+ */
+export type Security = {
+  checkPassword(userId: string, password: string): Promise<Result<void, DomainError>>;
+  hashPin(pin: Pin): Promise<string>;
+  checkPin(userId: string, pin: string, hash: string): Promise<Result<void, DomainError>>;
+  /** For whoever just proved with the password that they are the owner. */
+  forgetPinAttempts(userId: string): Promise<void>;
+  secretOf(deviceId: string): string;
+  isSignedBy(deviceId: string, confirmation: Confirmation, signature: string): boolean;
 };
 
 export type DomainEvent = {
@@ -154,7 +216,40 @@ export type Store = {
     }): Promise<void>;
   };
   readonly restrictions: { ofUser(userId: string): Promise<readonly Restriction[]> };
-  readonly intents: { supersedePendingTo(accountId: string): Promise<void> };
+  readonly intents: {
+    add(intent: StoredIntent): Promise<void>;
+    /** Only among the ones of that person. */
+    find(id: string, ownerId: string): Promise<StoredIntent | null>;
+    /** The same, and nobody else can change it until the transaction ends. */
+    lock(id: string, ownerId: string): Promise<StoredIntent | null>;
+    ofConversation(conversationId: string): Promise<readonly StoredIntent[]>;
+    close(id: string, status: IntentStatus, outcomeMessageId: bigint | null): Promise<void>;
+    /** The ones that were waiting about the same, or that the new one says it replaces. */
+    supersedeOwn(replaced: {
+      readonly ownerId: string;
+      readonly subject: string;
+      readonly intentId: string | null;
+      readonly at: Instant;
+    }): Promise<void>;
+    /** The ones that were waiting to send money to an alias this account no longer has. */
+    supersedePendingTo(accountId: string, currentAlias: string | null): Promise<void>;
+  };
+  readonly pins: {
+    hashOf(userId: string): Promise<string | null>;
+    /** The same, and nobody changes it until the transaction ends. */
+    lockHash(userId: string): Promise<string | null>;
+    save(userId: string, hash: string, at: Instant): Promise<void>;
+  };
+  readonly devices: {
+    isActive(id: string, userId: string): Promise<boolean>;
+    /** A person has one at a time. */
+    add(device: {
+      readonly id: string;
+      readonly userId: string;
+      readonly at: Instant;
+    }): Promise<void>;
+    revokeAll(userId: string, at: Instant): Promise<void>;
+  };
   readonly conversations: {
     create(conversation: {
       readonly id: string;
@@ -164,6 +259,7 @@ export type Store = {
     latestOf(userId: string): Promise<string | null>;
     ownerOf(id: string): Promise<string | null>;
     messagesOf(id: string): Promise<readonly StoredMessage[]>;
+    messageOf(id: bigint): Promise<StoredMessage | null>;
     append(id: string, message: Omit<StoredMessage, 'id'>): Promise<bigint>;
     addSystemMessage(
       userId: string,
@@ -191,7 +287,10 @@ export type Store = {
 
 export type Dependencies = {
   readonly now: () => Instant;
+  /** Impossible to guess: it also serves as a nonce. */
   readonly newId: () => string;
+  /** The same for the same data, whatever the order of its fields. */
+  readonly fingerprint: (content: OperationContent) => string;
   /** For reads. */
   readonly store: Store;
   /** Commits only if the work succeeds; an error result undoes every write. */

@@ -50,7 +50,10 @@
           }
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        { "faceIDPermission": "LuPay usa tu rostro para confirmar tus operaciones." }
+      ]
     ],
     "userInterfaceStyle": "automatic"
   }

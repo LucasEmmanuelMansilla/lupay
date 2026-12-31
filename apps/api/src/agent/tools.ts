@@ -18,8 +18,11 @@ const define = <Schema extends z.ZodType>(
 
 const noInput = z.strictObject({});
 
-/** All of them only read. Their order and their texts are part of the cached prompt. */
-export const createReadTools = (finder: Finder) => ({
+/**
+ * The first ones read. The last ones leave an operation ready and nothing else: there is no tool to
+ * confirm, and there must never be one (INV-6). Their order and texts are part of the cached prompt.
+ */
+export const createTools = (finder: Finder) => ({
   getBalance: define(
     'Saldo disponible en este momento. Usala cuando pregunten cuánto dinero tienen o si les alcanza para algo.',
     noInput,
@@ -66,6 +69,55 @@ export const createReadTools = (finder: Finder) => ({
     noInput,
     finder.getLimits,
   ),
+  prepareTransfer: define(
+    'Prepara un envío de dinero para que la persona lo confirme en la tarjeta. No envía nada. Usala cuando la persona pida enviar o transferir y ya sepas a quién y cuánto. Si nombró a alguien, buscalo antes con searchRecipient.',
+    z.strictObject({
+      to: z
+        .string()
+        .trim()
+        .min(6)
+        .max(30)
+        .describe(
+          'El alias que devolvió searchRecipient, o el alias, CVU o CBU que escribió la persona.',
+        ),
+      amount: z
+        .string()
+        .regex(/^[0-9]{1,12}(?:\.[0-9]{1,2})?$/)
+        .describe('En pesos, con punto decimal y sin separador de miles: "50000.00".'),
+      note: z
+        .string()
+        .max(100)
+        .nullable()
+        .describe('El concepto, solo si la persona lo dijo. Si no, null.'),
+      replaces: z
+        .string()
+        .max(64)
+        .nullable()
+        .describe(
+          'El intentId de un envío que todavía espera y que este corrige, por ejemplo porque era para otra persona. Si es un envío más, null.',
+        ),
+    }),
+    finder.prepareTransfer,
+  ),
+  prepareBillPayment: define(
+    'Prepara el pago de una factura para que la persona lo confirme en la tarjeta. No paga nada. Usala cuando la persona pida pagar una factura y ya tengas su billId. Se paga siempre el total que corresponde hoy.',
+    z.strictObject({ billId: z.string().max(64).describe('El billId que devolvió listBills.') }),
+    finder.prepareBillPayment,
+  ),
+  prepareAliasChange: define(
+    'Prepara el cambio del alias propio para que la persona lo confirme en la tarjeta. No cambia nada. Usala cuando la persona diga qué alias quiere.',
+    z.strictObject({
+      alias: z
+        .string()
+        .trim()
+        .min(1)
+        .max(40)
+        .describe(
+          'El alias nuevo tal como lo escribió: de 6 a 20 letras, números, puntos o guiones.',
+        ),
+    }),
+    finder.prepareAliasChange,
+  ),
 });
 
 const BLOCK_OF: Readonly<Record<ToolName, ChatProgress['type']>> = {
@@ -76,6 +128,9 @@ const BLOCK_OF: Readonly<Record<ToolName, ChatProgress['type']>> = {
   listBills: 'bill_list',
   searchRecipient: 'recipient_picker',
   getLimits: 'limits',
+  prepareTransfer: 'intent_confirmation',
+  prepareBillPayment: 'intent_confirmation',
+  prepareAliasChange: 'intent_confirmation',
 };
 
 const searchInput = z.object({ query: z.string() });

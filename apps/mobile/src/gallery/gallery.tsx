@@ -58,6 +58,7 @@ function GalleryScreen({ options, onChange }: Props) {
         onChange({ ...options, hidden: hidesAmounts ? '0' : '1' });
       },
       onAction: () => undefined, // There is nothing behind the samples.
+      statusOf: () => null,
       photoOf: (photoId) => photos.get(photoId) ?? null,
     }),
     [openedAt, hidesAmounts, onChange, options],

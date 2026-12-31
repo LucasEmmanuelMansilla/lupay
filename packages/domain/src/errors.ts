@@ -1,3 +1,4 @@
+import type { RestrictionScope } from './capability.ts';
 import type { Money } from './money.ts';
 
 type DomainErrorCode =
@@ -12,8 +13,8 @@ type DomainErrorCode =
   | 'ALIAS_UNCHANGED'
   | 'BILL_ALREADY_PAID'
   | 'BILL_NOT_FOUND'
-  | 'CAPABILITY_BLOCKED'
   | 'CONVERSATION_NOT_FOUND'
+  | 'DEVICE_NOT_RECOGNIZED'
   | 'IDEMPOTENCY_CONFLICT'
   | 'IDENTIFIER_RETIRED'
   | 'INTENT_CONTENT_MISMATCH'
@@ -27,6 +28,10 @@ type DomainErrorCode =
   | 'INVALID_EXPIRATION'
   | 'INVALID_NOTE'
   | 'MOVEMENT_NOT_FOUND'
+  | 'PASSWORD_INCORRECT'
+  | 'PIN_INCORRECT'
+  | 'PIN_INVALID'
+  | 'PIN_NOT_SET'
   | 'REASON_REQUIRED'
   | 'RECIPIENT_NOT_FOUND'
   | 'RESTRICTION_NOT_ACTIVE'
@@ -39,6 +44,13 @@ type DomainErrorCode =
 /** Stable codes: the app translates them and the agent receives them as data. */
 export type DomainError =
   | { readonly code: DomainErrorCode }
+  | {
+      readonly code: 'CAPABILITY_BLOCKED';
+      /** What the person may know about it. The reason is an internal note and stays out. */
+      readonly scope: RestrictionScope;
+      readonly expiresAt: number | null;
+    }
+  | { readonly code: 'TOO_MANY_ATTEMPTS'; readonly retryAfterMs: number }
   | { readonly code: 'INSUFFICIENT_FUNDS'; readonly missing: Money }
   | {
       readonly code: 'TRANSFER_LIMIT_EXCEEDED';

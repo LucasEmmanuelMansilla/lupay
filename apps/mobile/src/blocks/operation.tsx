@@ -25,6 +25,13 @@ const verbs: Readonly<
   },
 };
 
+function describeChangesLeft(count: number): string {
+  if (count === 0) {
+    return 'No te quedan más cambios';
+  }
+  return count === 1 ? 'Te queda 1 cambio' : `Te quedan ${String(count)} cambios`;
+}
+
 export function commandOf(operation: Operation): string {
   const verb = verbs[operation.kind].command;
   return operation.kind === 'alias_change' ? verb : `${verb} ${formatMoney(operation.amount)}`;
@@ -147,7 +154,7 @@ export function OperationDetails({
             { name: showsBalance ? 'Alias actual' : 'Antes', value: operation.currentAlias },
             {
               name: 'Este año',
-              value: `Te quedan ${String(operation.changesLeftThisYear)} cambios`,
+              value: describeChangesLeft(operation.changesLeftThisYear),
             },
           ]}
         />

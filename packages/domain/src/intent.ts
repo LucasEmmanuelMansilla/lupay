@@ -1,11 +1,11 @@
 import type { Instant } from './calendar-date.ts';
+import type { Capability } from './capability.ts';
 import type { DomainError } from './errors.ts';
-import type { Capability } from './restriction.ts';
 import { err, ok, type Result } from './result.ts';
 
 const INTENT_LIFETIME_MS = 5 * 60 * 1000;
 
-type IntentStatus =
+export type IntentStatus =
   | 'drafted'
   | 'awaiting_confirmation'
   | 'confirmed'
@@ -20,7 +20,7 @@ type IntentDetails = {
   readonly ownerId: string;
   /** What must stay unblocked for the operation; null for the superuser's own operations. */
   readonly capability: Capability | null;
-  /** Hash of everything shown to the person. A different content is a different intent. */
+  /** Hash of what the operation will do. A different content is a different intent. */
   readonly contentHash: string;
 };
 
@@ -40,6 +40,11 @@ export class Intent {
 
   static draft(details: IntentDetails): Intent {
     return new Intent(details, 'drafted', null);
+  }
+
+  /** Only for intents read back from storage: it checks no transition. */
+  static restore(details: IntentDetails, status: IntentStatus, expiresAt: Instant | null): Intent {
+    return new Intent(details, status, expiresAt);
   }
 
   /** Shows it to the person and starts the countdown. */

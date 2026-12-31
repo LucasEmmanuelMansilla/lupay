@@ -10,15 +10,15 @@ const LONGEST_BLOCK_MS = 15 * 60 * 1000;
 const FORGET_AFTER_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Progressive block per email, on top of the limit per IP address. It behaves the same for emails
- * that do not exist, so it does not reveal who has an account.
+ * Progressive block for whoever tries passwords or PINs, by email or by any other subject. It
+ * behaves the same for emails that do not exist, so it does not reveal who has an account.
  */
-export function createSignInGuard(db: Database, now: () => number) {
-  const hash = (email: string) => createHash('sha256').update(email).digest('hex');
+export function createAttemptGuard(db: Database, now: () => number) {
+  const hash = (subject: string) => createHash('sha256').update(subject).digest('hex');
   return {
-    /** Counts the attempt before checking the password: parallel attempts cannot slip through. */
-    async begin(email: string): Promise<{ readonly retryAfterMs: number } | null> {
-      const emailHash = hash(email);
+    /** Counts the attempt before checking the secret: parallel attempts cannot slip through. */
+    async begin(subject: string): Promise<{ readonly retryAfterMs: number } | null> {
+      const emailHash = hash(subject);
       const at = now();
       return db.transaction(async (tx) => {
         await tx
@@ -51,11 +51,13 @@ export function createSignInGuard(db: Database, now: () => number) {
         return null;
       });
     },
-    async succeeded(email: string): Promise<void> {
+    async succeeded(subject: string): Promise<void> {
       await db
         .update(signInAttempts)
         .set({ failures: 0, blockedUntil: null })
-        .where(eq(signInAttempts.emailHash, hash(email)));
+        .where(eq(signInAttempts.emailHash, hash(subject)));
     },
   };
 }
+
+export type AttemptGuard = ReturnType<typeof createAttemptGuard>;
