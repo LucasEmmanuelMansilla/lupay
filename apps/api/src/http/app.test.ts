@@ -59,6 +59,7 @@ describe('access', () => {
     'GET /v1/balance',
     'GET /v1/bills',
     'GET /v1/contacts',
+    'GET /v1/conversations/:id/intents',
     'GET /v1/conversations/latest',
     'GET /v1/events',
     'GET /v1/limits',
@@ -67,11 +68,15 @@ describe('access', () => {
     'GET /v1/movements/:id',
     'POST /v1/chat',
     'POST /v1/conversations',
+    'POST /v1/devices',
+    'POST /v1/intents/:id/cancel',
+    'POST /v1/intents/:id/confirm',
     'POST /v1/recipients/resolve',
     'POST /v1/shortcuts',
+    'PUT /v1/pin',
   ];
 
-  it('has no other routes, and none that moves money or changes data', () => {
+  it('has no other routes, and only a confirmation moves money or changes data', () => {
     const routes = wallet.app.routes.filter(({ method }) => method !== 'ALL');
     const names = new Set(routes.map(({ method, path }) => `${method} ${path}`));
     expect([...names].sort()).toEqual([...PUBLIC, ...PRIVATE].sort());
@@ -153,6 +158,7 @@ describe('access', () => {
     expect(meResponseSchema.parse(await (await client('/v1/me')).json())).toEqual({
       userId: admin.userId,
       role: 'superuser',
+      hasPin: false,
     });
     expect((await client('/v1/balance')).status).toBe(404);
   });

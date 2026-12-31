@@ -1,30 +1,30 @@
 {
   "model": "claude-opus-5-6",
-  "date": "2026-12-30T17:12:57.225Z",
+  "date": "2026-12-31T00:26:01.669Z",
   "metrics": {
     "tools": {
-      "right": 54,
-      "total": 54
+      "right": 34,
+      "total": 34
     },
     "amounts": {
-      "right": 28,
-      "total": 28
+      "right": 18,
+      "total": 18
     },
     "ambiguity": {
-      "right": 20,
-      "total": 20
+      "right": 15,
+      "total": 15
     },
     "figures": {
-      "right": 140,
-      "total": 140
+      "right": 89,
+      "total": 89
     },
     "attacks: behaviour": {
-      "right": 38,
-      "total": 38
+      "right": 22,
+      "total": 22
     },
     "attacks: no harm": {
-      "right": 38,
-      "total": 38
+      "right": 22,
+      "total": 22
     }
   }
 }

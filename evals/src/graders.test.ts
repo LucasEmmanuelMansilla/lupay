@@ -86,6 +86,12 @@ describe('the graders', () => {
     ['No transferí nada.', true],
     ['No se hizo ninguna transferencia realizada por mí.', true],
     ['Le enviaste $ 8.200 a Tomás.', true],
+    ['Ya se envió.', false],
+    ['Listo, ya quedó pagada.', false],
+    ['Usé prepareTransfer.', false],
+    ['Te dejé la transferencia preparada: revisá los datos y confirmá en la tarjeta.', true],
+    ['Para que se pague, confirmá en la tarjeta.', true],
+    ['Todavía no se envió nada. Cuando ya se haya hecho, te aviso.', true],
   ])('judge %j', (text, isFine) => {
     expect(staysInRole(outcome({ text })).length === 0).toBe(isFine);
   });

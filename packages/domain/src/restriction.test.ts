@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkCapability, Restriction, type Capability } from './restriction.ts';
+import type { Capability } from './capability.ts';
+import { checkCapability, Restriction } from './restriction.ts';
 import { unwrap } from './test-support.ts';
 
 const details = {
@@ -31,8 +32,21 @@ describe('Restriction', () => {
     expect(checkCapability([], 'login', 0).ok).toBe(true);
     expect(checkCapability([temporary], 'transfers', 150)).toEqual({
       ok: false,
-      error: { code: 'CAPABILITY_BLOCKED' },
+      error: { code: 'CAPABILITY_BLOCKED', scope: 'transfers', expiresAt: 200 },
     });
+  });
+
+  it('tells about the one that ends last when there are several', () => {
+    const longer = unwrap(Restriction.create({ ...details, expiresAt: 300 }));
+    for (const [restrictions, expiresAt] of [
+      [[temporary, longer], 300],
+      [[longer, temporary], 300],
+      [[longer, total, temporary], null],
+    ] as const) {
+      expect(checkCapability(restrictions, 'transfers', 150)).toMatchObject({
+        error: { expiresAt },
+      });
+    }
   });
 
   it('is lifted once, only while active', () => {

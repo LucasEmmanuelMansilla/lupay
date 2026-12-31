@@ -83,16 +83,24 @@ export function planBalanceAdjustment(request: {
     : err({ code: 'INSUFFICIENT_FUNDS', missing: size });
 }
 
+function changesInYearOf(previousChanges: readonly Instant[], now: Instant): number {
+  const { year } = CalendarDate.inArgentina(now);
+  return previousChanges.filter((at) => CalendarDate.inArgentina(at).year === year).length;
+}
+
+/** How many changes of alias the person has left in this calendar year. */
+export function remainingAliasChanges(previousChanges: readonly Instant[], now: Instant): number {
+  return Math.max(0, MAX_ALIAS_CHANGES_PER_YEAR - changesInYearOf(previousChanges, now));
+}
+
 /** Recovering a previous alias also counts as a change. Does not apply to the superuser. */
 export function checkAliasChangeFrequency(
   previousChanges: readonly Instant[],
   now: Instant,
 ): Result<void, DomainError> {
   const today = CalendarDate.inArgentina(now);
-  const changedOn = previousChanges.map((instant) => CalendarDate.inArgentina(instant));
-  const changedToday = changedOn.some((date) => date.equals(today));
-  const changesThisYear = changedOn.filter((date) => date.year === today.year).length;
-  return changedToday || changesThisYear >= MAX_ALIAS_CHANGES_PER_YEAR
+  const changedToday = previousChanges.some((at) => CalendarDate.inArgentina(at).equals(today));
+  return changedToday || remainingAliasChanges(previousChanges, now) === 0
     ? err({ code: 'ALIAS_CHANGE_LIMIT' })
     : ok(undefined);
 }

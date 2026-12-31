@@ -1,17 +1,24 @@
 import {
   chatRequestSchema,
+  confirmIntentRequestSchema,
   movementsQuerySchema,
+  registerDeviceRequestSchema,
   resolveRecipientRequestSchema,
+  setPinRequestSchema,
   shortcutRequestSchema,
   signInRequestSchema,
   type BalanceResponse,
   type ChatMessage,
   type ChatRequest,
+  type ConfirmIntentRequest,
+  type ConfirmIntentResponse,
   type ConversationResponse,
   type ErrorResponse,
   type HealthResponse,
+  type IntentsResponse,
   type MeResponse,
   type RecipientResponse,
+  type RegisterDeviceResponse,
   type ServerEvent,
   type ShortcutRequest,
   type ShortcutResponse,
@@ -25,11 +32,12 @@ import { secureHeaders } from 'hono/secure-headers';
 import { streamSSE } from 'hono/streaming';
 import type { Actor } from '../application/ports.ts';
 import type { Authentication, Session } from '../application/session.ts';
-import type { UseCases } from '../application/use-cases.ts';
+import type { Confirmations, UseCases } from '../application/use-cases.ts';
 import {
   presentAccount,
   presentBills,
   presentContacts,
+  presentIntents,
   presentLimits,
   presentMovement,
   presentMovements,
@@ -39,8 +47,16 @@ import { createRateLimit } from '../rate-limit.ts';
 type AppEnv = { Variables: { session: Session; actor: Actor } };
 
 export type AppServices = {
-  /** Commands are left out on purpose: money moves only with a signed confirmation (M5). */
+  /** Commands are left out on purpose: money moves only through a confirmed intent. */
   readonly queries: UseCases['queries'];
+  readonly listIntents: UseCases['intents']['list'];
+  /** The only door to money and identity. The assistant does not have it (INV-6). */
+  readonly confirmations: Omit<Confirmations, 'confirm'> & {
+    confirm(
+      actor: Actor,
+      request: ConfirmIntentRequest & { readonly intentId: string },
+    ): Promise<Result<ConfirmIntentResponse, DomainError>>;
+  };
   readonly auth: {
     signIn(
       credentials: SignInRequest,
@@ -51,7 +67,7 @@ export type AppServices = {
     authenticate(headers: Headers): Promise<Authentication>;
     isActive(sessionId: string): Promise<boolean>;
   };
-  /** The conversation. It only reads the wallet, and it never confirms anything. */
+  /** The conversation. It reads the wallet and prepares operations, but it never confirms them. */
   readonly assistant: {
     start(session: Session): Promise<ConversationResponse>;
     latest(session: Session): Promise<Result<ConversationResponse, { readonly code: string }>>;
@@ -86,14 +102,26 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MESSAGES_PER_MINUTE = 15;
 const CONVERSATIONS_PER_MINUTE = 5;
 const SHORTCUTS_PER_MINUTE = 60;
+const CONFIRMATIONS_PER_MINUTE = 20;
+const PIN_REQUESTS_PER_MINUTE = 10;
 
 type FailureStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 503;
 
-const AGENT_STATUS: ReadonlyMap<string, FailureStatus> = new Map<string, FailureStatus>([
+const STATUS: ReadonlyMap<string, FailureStatus> = new Map<string, FailureStatus>([
   ['AGENT_BUSY', 409],
   ['AGENT_QUOTA_EXCEEDED', 429],
   ['AGENT_UNAVAILABLE', 503],
+  ['CAPABILITY_BLOCKED', 403],
   ['CONVERSATION_FULL', 409],
+  // Not 401: the session is fine, and the app would close it.
+  ['DEVICE_NOT_RECOGNIZED', 403],
+  ['INTENT_CONTENT_MISMATCH', 409],
+  ['INTENT_EXPIRED', 409],
+  ['INTENT_NOT_PENDING', 409],
+  ['INTENT_SUPERSEDED', 409],
+  ['PASSWORD_INCORRECT', 403],
+  ['PIN_INCORRECT', 403],
+  ['PIN_NOT_SET', 409],
 ]);
 
 function fail(c: Context, status: FailureStatus, code: string) {
@@ -101,11 +129,12 @@ function fail(c: Context, status: FailureStatus, code: string) {
 }
 
 function failWith(c: Context, error: DomainError | { readonly code: string }) {
-  const { code } = error;
-  if (code.endsWith('_NOT_FOUND')) {
-    return fail(c, 404, code);
+  if ('retryAfterMs' in error) {
+    c.header('retry-after', Math.ceil(error.retryAfterMs / 1000).toString());
+    return fail(c, 429, error.code);
   }
-  return fail(c, code === 'CAPABILITY_BLOCKED' ? 403 : (AGENT_STATUS.get(code) ?? 422), code);
+  const { code } = error;
+  return fail(c, STATUS.get(code) ?? (code.endsWith('_NOT_FOUND') ? 404 : 422), code);
 }
 
 async function readJson(c: Context): Promise<unknown> {
@@ -140,9 +169,10 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   routes.use(requireSession(services));
 
-  routes.get('/me', (c) => {
+  routes.get('/me', async (c) => {
     const { userId, role } = c.get('session');
-    return c.json({ userId, role } satisfies MeResponse);
+    const hasPin = await services.confirmations.hasPin(c.get('actor'));
+    return c.json({ userId, role, hasPin } satisfies MeResponse);
   });
 
   routes.get('/balance', async (c) => {
@@ -233,6 +263,7 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
   });
 
   addConversationRoutes(routes, services);
+  addConfirmationRoutes(routes, services);
   return routes;
 }
 
@@ -289,6 +320,71 @@ function addConversationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
     const result = await assistant.runShortcut(session, body.data);
     return result.ok
       ? c.json({ messages: result.value } satisfies ShortcutResponse)
+      : failWith(c, result.error);
+  });
+}
+
+/**
+ * How a person confirms: outside the chat and without the model. Everything that proves who they are
+ * travels in the body, never in the URL.
+ */
+function addConfirmationRoutes(routes: Hono<AppEnv>, services: AppServices): void {
+  const { confirmations, listIntents, now } = services;
+  const allowConfirmation = createRateLimit({
+    max: CONFIRMATIONS_PER_MINUTE,
+    windowMs: 60_000,
+    now,
+  });
+  const allowPin = createRateLimit({ max: PIN_REQUESTS_PER_MINUTE, windowMs: 60_000, now });
+
+  routes.get('/conversations/:id/intents', requireWallet, async (c) => {
+    const result = await listIntents(c.get('actor'), { conversationId: c.req.param('id') });
+    return result.ok
+      ? c.json({ intents: presentIntents(result.value) } satisfies IntentsResponse)
+      : failWith(c, result.error);
+  });
+
+  routes.post('/intents/:id/confirm', requireWallet, async (c) => {
+    if (!allowConfirmation(c.get('session').userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    const body = confirmIntentRequestSchema.safeParse(await readJson(c));
+    if (!body.success) {
+      return fail(c, 400, 'INVALID_REQUEST');
+    }
+    const request = { ...body.data, intentId: c.req.param('id') };
+    const result = await confirmations.confirm(c.get('actor'), request);
+    return result.ok ? c.json(result.value) : failWith(c, result.error);
+  });
+
+  routes.post('/intents/:id/cancel', requireWallet, async (c) => {
+    const result = await confirmations.cancel(c.get('actor'), { intentId: c.req.param('id') });
+    return result.ok ? c.body(null, 204) : failWith(c, result.error);
+  });
+
+  routes.put('/pin', requireWallet, async (c) => {
+    if (!allowPin(c.get('session').userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    const body = setPinRequestSchema.safeParse(await readJson(c));
+    if (!body.success) {
+      return fail(c, 400, 'INVALID_REQUEST');
+    }
+    const result = await confirmations.setPin(c.get('actor'), body.data);
+    return result.ok ? c.body(null, 204) : failWith(c, result.error);
+  });
+
+  routes.post('/devices', requireWallet, async (c) => {
+    if (!allowPin(c.get('session').userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    const body = registerDeviceRequestSchema.safeParse(await readJson(c));
+    if (!body.success) {
+      return fail(c, 400, 'INVALID_REQUEST');
+    }
+    const result = await confirmations.registerDevice(c.get('actor'), body.data);
+    return result.ok
+      ? c.json(result.value satisfies RegisterDeviceResponse, 201)
       : failWith(c, result.error);
   });
 }

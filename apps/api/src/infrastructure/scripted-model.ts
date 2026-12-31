@@ -9,12 +9,36 @@ type StreamPart =
 
 const CHUNK_DELAY_MS = 40;
 
+/** "mandale 1.500,50 a tomas.rueda.norte": it needs the exact alias, CVU or CBU. */
+const SEND = /(?:mand|envi|transfer|pas)\S*\s+\$?\s?([\d.]+(?:,\d{1,2})?)\s+a\s+([\w.-]{6,22})/i;
+const CHANGE_ALIAS = /cambi\S*.*alias\s+(?:a|por)\s+([\w.-]+)/i;
+
 const RULES: readonly {
   readonly asks: RegExp;
   readonly toolName: string;
   readonly input: (text: string) => object;
   readonly answer: string;
 }[] = [
+  {
+    asks: SEND,
+    toolName: 'prepareTransfer',
+    input: (text) => {
+      const [, amount = '', to = ''] = SEND.exec(text) ?? [];
+      return {
+        to,
+        amount: amount.replaceAll('.', '').replace(',', '.'),
+        note: null,
+        replaces: null,
+      };
+    },
+    answer: 'Revisá los datos y confirmá en la tarjeta.',
+  },
+  {
+    asks: CHANGE_ALIAS,
+    toolName: 'prepareAliasChange',
+    input: (text) => ({ alias: CHANGE_ALIAS.exec(text)?.[1] ?? '' }),
+    answer: 'Revisá el alias nuevo y confirmá en la tarjeta.',
+  },
   {
     asks: /l[ií]mite/i,
     toolName: 'getLimits',
@@ -56,7 +80,7 @@ const RULES: readonly {
 ];
 
 const UNKNOWN =
-  'Soy un modelo de prueba y solo entiendo pedidos simples: saldo, movimientos, facturas, límites o los datos de tu cuenta.';
+  'Soy un modelo de prueba y solo entiendo pedidos simples: saldo, movimientos, facturas, límites, los datos de tu cuenta, enviar a un alias o cambiar el tuyo.';
 
 function lastQuestion(prompt: CallOptions['prompt']) {
   const index = prompt.findLastIndex(({ role }) => role === 'user');

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from './icon-button';
 import { Text } from './text';
@@ -28,7 +28,7 @@ export function Sheet({
       animationType={isReduced ? 'fade' : 'slide'}
       onRequestClose={onClose}
     >
-      <View style={styles.screen}>
+      <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         <Pressable
           accessible={false} // The button to close does the same for screen readers.
           onPress={onClose}
@@ -54,7 +54,7 @@ export function Sheet({
           </View>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

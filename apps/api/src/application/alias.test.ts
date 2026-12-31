@@ -95,14 +95,17 @@ it('a change of alias reaches everyone who must know (4.4)', async () => {
     .insert(conversations)
     .values({ id: 'chat', userId: ana.userId, createdAt: new Date() });
   await wallet.db.insert(intents).values(
-    (['awaiting_confirmation', 'settled'] as const).map((status) => ({
+    (['awaiting_confirmation', 'cancelled'] as const).map((status) => ({
       id: status,
       ownerId: beto.userId,
-      capability: 'transfers',
+      capability: 'transfers' as const,
       targetAccountId: ana.accountId,
       content: {},
       contentHash: '',
       status,
+      subject: status,
+      conversationId: 'chat',
+      nonce: status,
       createdAt: new Date(),
     })),
   );
@@ -146,7 +149,7 @@ it('a change of alias reaches everyone who must know (4.4)', async () => {
     .orderBy(asc(intents.id));
   expect(rows).toEqual([
     { id: 'awaiting_confirmation', status: 'superseded' },
-    { id: 'settled', status: 'settled' },
+    { id: 'cancelled', status: 'cancelled' },
   ]);
   // Audit.
   expect(
@@ -190,10 +193,11 @@ it('repeats the whole event after a failure, without notifying twice', async () 
           work({
             ...store,
             intents: {
-              supersedePendingTo: (accountId) =>
+              ...store.intents,
+              supersedePendingTo: (accountId, alias) =>
                 failures-- > 0
                   ? Promise.reject(new Error('connection lost'))
-                  : store.intents.supersedePendingTo(accountId),
+                  : store.intents.supersedePendingTo(accountId, alias),
             },
           }),
         ),

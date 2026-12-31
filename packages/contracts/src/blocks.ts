@@ -4,6 +4,7 @@ import {
   billSchema,
   identifierSchema,
   instantSchema,
+  intentStatusSchema,
   moneySchema,
   movementSchema,
   pictureSchema,
@@ -90,16 +91,11 @@ export const uiBlockSchema = z.discriminatedUnion('type', [
     'intent_confirmation',
     z.strictObject({
       intentId: z.string(),
-      status: z.enum([
-        'awaiting_confirmation',
-        'confirmed',
-        'settled',
-        'failed',
-        'expired',
-        'cancelled',
-        'superseded',
-      ]),
+      status: intentStatusSchema,
       expiresAt: instantSchema,
+      /** Both go back with the confirmation: they tie it to this content and to this card. */
+      contentHash: z.string(),
+      nonce: z.string(),
       operation: operationSchema,
     }),
   ),
@@ -171,6 +167,7 @@ export type BlockOf<Type extends BlockType> = Extract<UIBlock, { type: Type }>;
 export type Money = z.infer<typeof moneySchema>;
 export type Picture = z.infer<typeof pictureSchema>;
 export type Operation = z.infer<typeof operationSchema>;
+export type IntentStatus = z.infer<typeof intentStatusSchema>;
 export type RestrictionScope = z.infer<typeof restrictionScopeSchema>;
 
 /** Everything a block can ask for. Never a URL, a route or code coming from the model. */

@@ -190,7 +190,14 @@ const confirmation = (
 ) =>
   ready(name, {
     type: 'intent_confirmation',
-    data: { intentId: 'intent-1', status, expiresAt, operation },
+    data: {
+      intentId: 'intent-1',
+      status,
+      expiresAt,
+      contentHash: 'sample',
+      nonce: 'sample',
+      operation,
+    },
   });
 const receipt = (name: string, operation: Confirmation['operation']) =>
   ready(name, {

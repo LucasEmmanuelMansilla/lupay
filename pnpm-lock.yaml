@@ -327,6 +327,9 @@ importers:
       '@lupay/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@noble/hashes':
+        specifier: 2.5.1
+        version: 2.5.1
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.0)

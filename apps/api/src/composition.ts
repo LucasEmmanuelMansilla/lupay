@@ -1,17 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import { ok } from '@lupay/domain';
 import type { Logger } from 'pino';
 import type { AgentModel } from './agent/agent-model.ts';
 import { createAssistant } from './agent/assistant.ts';
+import { createBlockPresenter } from './agent/blocks.ts';
+import { outcomeMessage, toChatMessages } from './agent/history.ts';
 import { dispatchNextEvent } from './application/dispatch-event.ts';
 import type { Dependencies } from './application/ports.ts';
-import { createUseCases } from './application/use-cases.ts';
+import { createConfirmations, createUseCases } from './application/use-cases.ts';
 import { createApp, type AppServices } from './http/app.ts';
 import { createAnthropicModel } from './infrastructure/anthropic-model.ts';
+import { createAttemptGuard } from './infrastructure/attempt-guard.ts';
 import { createAuth, type AuthConfig } from './infrastructure/auth.ts';
 import type { Database } from './infrastructure/database.ts';
 import type { Env } from './infrastructure/env.ts';
 import { createEventHub } from './infrastructure/event-hub.ts';
 import { createScriptedModel } from './infrastructure/scripted-model.ts';
+import { createSecurity, fingerprint } from './infrastructure/security.ts';
 import { createStore, createUnitOfWork } from './infrastructure/store.ts';
 import { createRateLimit } from './rate-limit.ts';
 
@@ -22,7 +27,13 @@ export function createDependencies(
   db: Database,
   now: Dependencies['now'] = Date.now,
 ): Dependencies {
-  return { now, newId: randomUUID, store: createStore(db), atomically: createUnitOfWork(db) };
+  return {
+    now,
+    newId: randomUUID,
+    fingerprint,
+    store: createStore(db),
+    atomically: createUnitOfWork(db),
+  };
 }
 
 export type AgentConfig = {
@@ -66,6 +77,12 @@ export function compose(options: {
   const deps = createDependencies(db, options.now);
   const useCases = createUseCases(deps);
   const { queries, commands } = useCases;
+  const guard = createAttemptGuard(db, deps.now);
+  const present = createBlockPresenter(deps);
+  const confirmations = createConfirmations(deps, {
+    security: createSecurity({ db, guard, secret: options.auth.secret }),
+    describeOutcome: (outcome) => outcomeMessage(outcome, present),
+  });
   const hub = createEventHub();
   const allowSearch = createRateLimit({
     max: RECIPIENT_SEARCHES_PER_MINUTE,
@@ -77,7 +94,19 @@ export function compose(options: {
   };
   const app = createApp({
     queries,
-    auth: createAuth({ ...deps, db, config: options.auth }),
+    listIntents: useCases.intents.list,
+    confirmations: {
+      ...confirmations,
+      async confirm(actor, request) {
+        const result = await confirmations.confirm(actor, request);
+        if (!result.ok) {
+          return result;
+        }
+        const { status, message } = result.value;
+        return ok({ status, messages: toChatMessages([message]) });
+      },
+    },
+    auth: createAuth({ ...deps, db, guard, config: options.auth }),
     assistant: createAssistant({
       useCases,
       agentModel: options.agent.model,
@@ -110,5 +139,5 @@ export function compose(options: {
       logger.error({ eventId: id.toString(), type, error }, 'event failed, it will be retried');
     },
   });
-  return { app, commands, queries, dispatchNext };
+  return { app, commands, queries, intents: useCases.intents, dispatchNext };
 }

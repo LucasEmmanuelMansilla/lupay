@@ -67,26 +67,26 @@ export const getMovement = ownAccountQuery<[{ readonly transactionId: string }],
   },
 );
 
-type BillView = AccountBill & {
+export type BillView = AccountBill & {
   readonly status: ReturnType<Bill['statusOn']>;
   /** What was paid, or what would be paid today. */
   readonly amount: Money;
 };
 
+export function viewBill(item: AccountBill, today: CalendarDate): BillView {
+  const due = item.bill.amountDueOn(today);
+  return {
+    ...item,
+    status: item.bill.statusOn(today),
+    amount: due.ok ? due.value : (item.bill.payment?.amount ?? item.bill.details.amount),
+  };
+}
+
 export const listBills = ownAccountQuery<[], readonly BillView[]>(
   async ({ store, now }, account) => {
     const today = CalendarDate.inArgentina(now());
     const bills = await store.bills.ofAccount(account.id);
-    return ok(
-      bills.map((item) => {
-        const due = item.bill.amountDueOn(today);
-        return {
-          ...item,
-          status: item.bill.statusOn(today),
-          amount: due.ok ? due.value : (item.bill.payment?.amount ?? item.bill.details.amount),
-        };
-      }),
-    );
+    return ok(bills.map((item) => viewBill(item, today)));
   },
 );
 

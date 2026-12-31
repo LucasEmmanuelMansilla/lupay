@@ -19,6 +19,7 @@ function setUp(view: BlockViewProps, hidesAmounts = false) {
     hidesAmounts,
     onToggleAmounts: jest.fn(),
     onAction: (action: BlockAction) => actions.push(action),
+    statusOf: () => null,
     photoOf: () => null,
   };
   return {
@@ -188,6 +189,7 @@ describe('the picture of a party', () => {
       hidesAmounts: false,
       onToggleAmounts: () => undefined,
       onAction: () => undefined,
+      statusOf: () => null,
       photoOf: () => (hasPhoto ? 7 : null),
     };
     await render(

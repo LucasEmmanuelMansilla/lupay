@@ -8,6 +8,7 @@ import {
   isRecentAlias,
   MAX_BALANCE_ADJUSTMENT,
   planBalanceAdjustment,
+  remainingAliasChanges,
   remainingDailyLimit,
   TRANSFER_LIMITS,
 } from './policies.ts';
@@ -143,6 +144,14 @@ describe('alias changes', () => {
     expect(checkAliasChangeFrequency(changes.slice(1), at('2026-12-01T12:00:00Z')).ok).toBe(true);
     expect(checkAliasChangeFrequency(changes, at('2027-01-01T02:59:00Z'))).toEqual(limit);
     expect(checkAliasChangeFrequency(changes, at('2027-01-01T03:00:00Z')).ok).toBe(true);
+  });
+
+  it('says how many changes are left in the calendar year', () => {
+    const changes = tenIn('2026');
+    expect(remainingAliasChanges([], at('2026-12-01T12:00:00Z'))).toBe(10);
+    expect(remainingAliasChanges(changes.slice(3), at('2026-12-01T12:00:00Z'))).toBe(3);
+    expect(remainingAliasChanges([...changes, ...changes], at('2027-01-01T02:59:00Z'))).toBe(0);
+    expect(remainingAliasChanges(changes, at('2027-01-01T03:00:00Z'))).toBe(10);
   });
 
   it('lets only the original owner use an alias again', () => {

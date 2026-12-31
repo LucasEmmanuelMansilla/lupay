@@ -5,8 +5,9 @@ import { accountStore, aliasStore, contactStore } from './account-store.ts';
 import { appendAudit } from './audit-log.ts';
 import { agentUsageStore, conversationStore } from './conversation-store.ts';
 import type { Database } from './database.ts';
+import { deviceStore, intentStore, pinStore } from './intent-store.ts';
 import { billStore, ledgerStore } from './ledger-store.ts';
-import { intents, outbox, restrictions } from './schema.ts';
+import { outbox, restrictions } from './schema.ts';
 
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
@@ -84,19 +85,9 @@ export function createStore(db: Database): Store {
     bills: billStore(db),
     contacts: contactStore(db),
     restrictions: restrictionStore(db),
-    intents: {
-      async supersedePendingTo(accountId) {
-        await db
-          .update(intents)
-          .set({ status: 'superseded' })
-          .where(
-            and(
-              eq(intents.targetAccountId, accountId),
-              eq(intents.status, 'awaiting_confirmation'),
-            ),
-          );
-      },
-    },
+    intents: intentStore(db),
+    pins: pinStore(db),
+    devices: deviceStore(db),
     conversations: conversationStore(db),
     agentUsage: agentUsageStore(db),
     audit: { append: (record) => appendAudit(db, record) },

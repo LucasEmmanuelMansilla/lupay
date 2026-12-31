@@ -2,12 +2,18 @@ import type {
   AccountResponse,
   BillsResponse,
   ContactsResponse,
+  IntentsResponse,
   LimitsResponse,
   MovementResponse,
   MovementsResponse,
+  Operation,
   Picture,
 } from '@lupay/contracts';
+import type { BillView } from '../application/account-queries.ts';
+import type { IntentState } from '../application/list-intents.ts';
+import type { OperationView } from '../application/operation.ts';
 import type { Account, Movement } from '../application/ports.ts';
+import type { RecipientCandidate } from '../application/search-recipients.ts';
 import type { UseCases } from '../application/use-cases.ts';
 
 // Shared by the HTTP routes and the blocks of the agent: both show the same data.
@@ -67,21 +73,42 @@ export function presentMovements(page: Output<'listMovements'>): MovementsRespon
   };
 }
 
-export function presentBills(bills: Output<'listBills'>): BillsResponse {
-  return {
-    bills: bills.map(({ bill: { details }, ...item }) => ({
-      id: details.id,
-      billerName: item.billerName,
-      picture: pictureOf(item.billerBrand),
-      service: item.service,
-      period: details.period,
-      status: item.status,
-      amount: item.amount.toJSON(),
-      dueOn: details.dueOn.value,
-      lateAmount: details.lateAmount.toJSON(),
-      secondDueOn: details.secondDueOn.value,
-    })),
+const presentBill = ({ bill: { details }, ...item }: BillView): BillsResponse['bills'][number] => ({
+  id: details.id,
+  billerName: item.billerName,
+  picture: pictureOf(item.billerBrand),
+  service: item.service,
+  period: details.period,
+  status: item.status,
+  amount: item.amount.toJSON(),
+  dueOn: details.dueOn.value,
+  lateAmount: details.lateAmount.toJSON(),
+  secondDueOn: details.secondDueOn.value,
+});
+
+export const presentBills = (bills: Output<'listBills'>): BillsResponse => ({
+  bills: bills.map(presentBill),
+});
+
+export const presentRecipient = ({ account, isNew, hasRecentAlias }: RecipientCandidate) => ({
+  ...presentAccount(account),
+  accountId: account.id,
+  isNew,
+  hasRecentAlias,
+});
+
+export function presentOperation(view: OperationView): Operation {
+  if (view.kind === 'alias_change') {
+    return view;
+  }
+  const money = {
+    amount: view.amount.toJSON(),
+    balanceBefore: view.balanceBefore.toJSON(),
+    balanceAfter: view.balanceAfter.toJSON(),
   };
+  return view.kind === 'transfer'
+    ? { kind: view.kind, ...money, note: view.note, recipient: presentRecipient(view.recipient) }
+    : { kind: view.kind, ...money, bill: presentBill(view.bill) };
 }
 
 export function presentContacts(contacts: Output<'listContacts'>): ContactsResponse {
@@ -92,3 +119,7 @@ export function presentContacts(contacts: Output<'listContacts'>): ContactsRespo
     })),
   };
 }
+
+/** One that was never shown has nothing to say: there is no card for it. */
+export const presentIntents = (states: readonly IntentState[]): IntentsResponse['intents'] =>
+  states.flatMap(({ intentId, status }) => (status === 'drafted' ? [] : [{ intentId, status }]));

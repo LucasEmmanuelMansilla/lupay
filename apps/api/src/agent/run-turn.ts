@@ -10,7 +10,7 @@ import type { AgentUsage } from '../application/ports.ts';
 import type { AgentModel } from './agent-model.ts';
 import type { BlockPresenter } from './blocks.ts';
 import { INSTRUCTIONS } from './instructions.ts';
-import { progressOf, type createReadTools } from './tools.ts';
+import { progressOf, type createTools } from './tools.ts';
 
 export type ChatChunk = UIMessageChunk<never, { block: unknown; progress: ChatProgress }>;
 
@@ -37,7 +37,7 @@ export type TurnResult = {
 type TurnOptions = {
   readonly agentModel: AgentModel;
   readonly messages: ModelMessage[];
-  readonly tools: ReturnType<typeof createReadTools>;
+  readonly tools: ReturnType<typeof createTools>;
   readonly present: BlockPresenter;
   readonly write: (chunk: ChatChunk) => void;
   /** The person stopped the answer or left. */
@@ -247,7 +247,8 @@ export async function runTurn(options: TurnOptions): Promise<TurnResult> {
   write({ type: 'start-step' });
   let pass = await runLoop(options, transcript, meter);
   if (pass.isRejectedOutput && pass.ending !== 'stopped') {
-    // What did not follow the schema is thrown away. The tools only read, so repeating is safe.
+    // What did not follow the schema is thrown away. Repeating is safe: the tools read or prepare,
+    // and preparing the same again replaces what was waiting.
     transcript.discard();
     const first = pass;
     pass = await runLoop(options, transcript, meter);

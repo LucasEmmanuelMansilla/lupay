@@ -1,8 +1,17 @@
-import type { BlockAction, ConversationResponse } from '@lupay/contracts';
+import {
+  uiBlockSchema,
+  type BlockAction,
+  type BlockOf,
+  type ConversationResponse,
+} from '@lupay/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApi } from '../api/api-context';
+import { createQueries } from '../api/queries';
 import { BlockEnvironmentProvider, type BlockEnvironment } from '../blocks/environment';
+import { useConfirmation } from '../features/step-up/use-confirmation';
 import { useScreenReader } from '../ui/accessibility-settings';
 import { space } from '../ui/theme/tokens';
 import { Composer } from './composer';
@@ -22,7 +31,21 @@ type OpenSheet =
 const FOLLOWING_DISTANCE = 120;
 
 const now = () => Date.now();
-const noPhotos = () => null; // People choose their photo in M5.
+const noPhotos = () => null; // Nobody can choose a photo yet.
+
+/** The operations that were shown, by id. What is confirmed comes from here, not from the chat. */
+function findIntents(messages: readonly AgentMessage[]) {
+  const intents = new Map<string, BlockOf<'intent_confirmation'>['data']>();
+  for (const { parts } of messages) {
+    for (const part of parts) {
+      const block = part.type === 'data-block' ? uiBlockSchema.safeParse(part.data).data : null;
+      if (block?.type === 'intent_confirmation') {
+        intents.set(block.data.intentId, block.data);
+      }
+    }
+  }
+  return intents;
+}
 
 export function Conversation({
   conversation,
@@ -46,6 +69,17 @@ export function Conversation({
   });
   const { messages, trouble, runningShortcut, isAnswering, progress } = agent;
   const { send, runShortcut } = agent;
+  const confirmation = useConfirmation({ onDone: agent.receive, onTrouble: agent.report });
+  const { confirm, cancel } = confirmation;
+  const intents = useMemo(() => findIntents(messages), [messages]);
+  const { data: states } = useQuery({
+    ...createQueries(useApi()).intents(conversation.conversationId),
+    enabled: intents.size > 0,
+  });
+  const statusOf = useCallback(
+    (id: string) => states?.intents.find(({ intentId }) => intentId === id)?.status ?? null,
+    [states],
+  );
   const insets = useSafeAreaInsets();
   const hasScreenReader = useScreenReader();
   const list = useRef<FlatList<AgentMessage>>(null);
@@ -71,15 +105,21 @@ export function Conversation({
           setSheet({ type: 'older', cursor: action.cursor });
           break;
         case 'confirm_intent':
-        case 'cancel_intent':
-          break; // Nothing creates an intent until M5.
+        case 'cancel_intent': {
+          const intent = intents.get(action.intentId);
+          if (intent) {
+            isFollowing.current = true;
+            (action.type === 'confirm_intent' ? confirm : cancel)(intent);
+          }
+          break;
+        }
       }
     },
-    [runShortcut, send],
+    [runShortcut, send, confirm, cancel, intents],
   );
   const environment = useMemo<BlockEnvironment>(
-    () => ({ now, hidesAmounts, onToggleAmounts, onAction, photoOf: noPhotos }),
-    [hidesAmounts, onToggleAmounts, onAction],
+    () => ({ now, hidesAmounts, onToggleAmounts, onAction, statusOf, photoOf: noPhotos }),
+    [hidesAmounts, onToggleAmounts, onAction, statusOf],
   );
   /** Goes to the end. The list's own `scrollToEnd` falls short: it uses the previous sizes. */
   const goToEnd = () => {
@@ -174,6 +214,7 @@ export function Conversation({
           }}
         />
       </KeyboardAvoidingView>
+      {confirmation.sheet}
       {sheet?.type === 'movement' ? <MovementSheet id={sheet.id} onClose={closeSheet} /> : null}
       {sheet?.type === 'older' ? (
         <OlderMovementsSheet cursor={sheet.cursor} onClose={closeSheet} />

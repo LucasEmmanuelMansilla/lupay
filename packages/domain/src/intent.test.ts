@@ -60,6 +60,13 @@ describe('Intent', () => {
     expect(unwrap(confirmed.fail()).status).toBe('failed');
   });
 
+  it('continues where it was after being stored', () => {
+    for (const intent of [draft, awaiting, confirmed]) {
+      const { details, status, expiresAt } = intent;
+      expect(Intent.restore(details, status, expiresAt)).toEqual(intent);
+    }
+  });
+
   it('cannot be confirmed before being presented', () => {
     expect(draft.confirm(valid)).toEqual({ ok: false, error: { code: 'INTENT_NOT_PENDING' } });
   });

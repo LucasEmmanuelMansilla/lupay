@@ -1,7 +1,8 @@
 import type { UIBlock } from '@lupay/contracts';
-import type { DomainError, Result } from '@lupay/domain';
+import { Money, ok, TransferNote, type DomainError, type Result } from '@lupay/domain';
 import type { JSONValue } from 'ai';
 import type { Account, Actor, Movement } from '../application/ports.ts';
+import type { PreparedIntent, PrepareRequest } from '../application/prepare-intent.ts';
 import type { UseCases } from '../application/use-cases.ts';
 import type { BlockPresenter } from './blocks.ts';
 
@@ -10,10 +11,18 @@ export type Finding = { readonly block: UIBlock | null; readonly forModel: JSONV
 
 export type FinderDependencies = {
   readonly queries: UseCases['queries'];
+  readonly prepare: UseCases['intents']['prepare'];
   readonly present: BlockPresenter;
   /** Whether this person may look up one more alias or CVU: it stops anyone from scanning them. */
   readonly allowSearch: (userId: string) => boolean;
   readonly reportFailure: (error: unknown) => void;
+};
+
+type TransferInput = {
+  readonly to: string;
+  readonly amount: string;
+  readonly note: string | null;
+  readonly replaces: string | null;
 };
 
 const ARGENTINA_OFFSET_MS = -3 * 60 * 60 * 1000;
@@ -38,11 +47,62 @@ const describeMovement = (movement: Movement) => ({
 
 const failed = (code: string): Finding => ({ block: null, forModel: { error: code } });
 
+/** What the model needs to talk about the card. The hash and the nonce are only for the app. */
+function describeIntent({ intentId, view }: PreparedIntent): JSONValue {
+  const status = { intentId, status: 'waiting_for_the_person', expiresInMinutes: 5 };
+  switch (view.kind) {
+    case 'transfer': {
+      const { account, isNew, hasRecentAlias } = view.recipient;
+      return {
+        ...status,
+        amount: view.amount.toDecimal(),
+        recipientName: account.holderName,
+        alias: account.alias,
+        neverSentBefore: isNew,
+        aliasChangedRecently: hasRecentAlias,
+      };
+    }
+    case 'bill_payment':
+      return {
+        ...status,
+        amount: view.amount.toDecimal(),
+        billerName: view.bill.billerName,
+        billStatus: view.bill.status,
+      };
+    case 'alias_change':
+      return { ...status, currentAlias: view.currentAlias, nextAlias: view.nextAlias };
+  }
+}
+
+/** The reasons that say more with a card. The rest, the model can explain or solve by itself. */
+function describeProblem(error: DomainError, present: BlockPresenter): Finding {
+  switch (error.code) {
+    case 'INSUFFICIENT_FUNDS':
+      return {
+        block: present.problem(error),
+        forModel: { error: error.code, missing: error.missing.toDecimal() },
+      };
+    case 'TRANSFER_LIMIT_EXCEEDED':
+      return {
+        block: present.problem(error),
+        forModel: { error: error.code, available: error.available.toDecimal() },
+      };
+    case 'CAPABILITY_BLOCKED':
+      return { block: present.problem(error), forModel: { error: error.code } };
+    default:
+      return failed(error.code);
+  }
+}
+
 /**
  * Answers for one person, whom the session names and no input can change (INV-7). They serve both
- * the tools of the agent and the shortcuts that work without it.
+ * the tools of the agent and the shortcuts that work without it. Preparing is as far as it goes:
+ * nothing here can confirm (INV-6).
  */
-export function createFinder(deps: FinderDependencies, actor: Actor) {
+export function createFinder(
+  deps: FinderDependencies,
+  { actor, conversationId }: { readonly actor: Actor; readonly conversationId: string },
+) {
   const { queries, present, allowSearch } = deps;
 
   async function find<T>(
@@ -51,12 +111,38 @@ export function createFinder(deps: FinderDependencies, actor: Actor) {
   ): Promise<Finding> {
     try {
       const result = await ask();
-      return result.ok ? describe(result.value) : failed(result.error.code);
+      return result.ok ? describe(result.value) : describeProblem(result.error, present);
     } catch (error) {
       // The text of an unexpected failure may carry data: the model only learns that it failed.
       deps.reportFailure(error);
       return failed('INTERNAL_ERROR');
     }
+  }
+
+  const prepare = (
+    request: Result<PrepareRequest, DomainError>,
+    replaces: string | null = null,
+  ): Promise<Finding> =>
+    find(
+      () =>
+        request.ok
+          ? deps.prepare(actor, { conversationId, replaces, request: request.value })
+          : Promise.resolve(request),
+      (prepared) => ({
+        block: present.confirmation(prepared),
+        forModel: describeIntent(prepared),
+      }),
+    );
+
+  function readTransfer(input: TransferInput): Result<PrepareRequest, DomainError> {
+    const amount = Money.parseDecimal(input.amount);
+    if (!amount.ok) {
+      return amount;
+    }
+    const note = TransferNote.parse(input.note ?? '');
+    return note.ok
+      ? ok({ kind: 'transfer', to: input.to, amount: amount.value, note: note.value })
+      : note;
   }
 
   return {
@@ -128,7 +214,6 @@ export function createFinder(deps: FinderDependencies, actor: Actor) {
               block: present.recipients(query, candidates),
               forModel: {
                 candidates: candidates.map(({ account, isNew, hasRecentAlias }) => ({
-                  accountId: account.id,
                   holderName: account.holderName,
                   alias: account.alias,
                   identifier: describeIdentifier(account),
@@ -152,6 +237,14 @@ export function createFinder(deps: FinderDependencies, actor: Actor) {
           },
         }),
       ),
+    prepareTransfer: (input: TransferInput) =>
+      allowSearch(actor.userId)
+        ? prepare(readTransfer(input), input.replaces)
+        : Promise.resolve(failed('TOO_MANY_REQUESTS')),
+    prepareBillPayment: ({ billId }: { readonly billId: string }) =>
+      prepare(ok({ kind: 'bill_payment', billId })),
+    prepareAliasChange: ({ alias }: { readonly alias: string }) =>
+      prepare(ok({ kind: 'alias_change', alias })),
   };
 }
 

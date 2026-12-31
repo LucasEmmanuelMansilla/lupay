@@ -18,6 +18,8 @@ export const signInRequestSchema = z.strictObject({
 export const meResponseSchema = z.strictObject({
   userId: z.string(),
   role: z.enum(['user', 'superuser']),
+  /** Without one, the person has to create it before confirming anything. */
+  hasPin: z.boolean(),
 });
 
 export const balanceResponseSchema = z.strictObject({ balance: moneySchema });

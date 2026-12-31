@@ -1,4 +1,7 @@
 import { uiBlockSchema, type BlockOf, type BlockType, type UIBlock } from '@lupay/contracts';
+import type { DomainError } from '@lupay/domain';
+import type { Outcome } from '../application/confirm-intent.ts';
+import type { PreparedIntent } from '../application/prepare-intent.ts';
 import type { RecipientCandidate } from '../application/search-recipients.ts';
 import {
   presentAccount,
@@ -6,6 +9,8 @@ import {
   presentLimits,
   presentMovement,
   presentMovements,
+  presentOperation,
+  presentRecipient,
   type Output,
 } from '../presentation/wallet.ts';
 
@@ -34,14 +39,38 @@ export function createBlockPresenter(deps: {
     recipients: (query: string, candidates: readonly RecipientCandidate[]) =>
       block('recipient_picker', {
         query,
-        candidates: candidates.map(({ account, isNew, hasRecentAlias }) => ({
-          ...presentAccount(account),
-          accountId: account.id,
-          isNew,
-          hasRecentAlias,
-        })),
+        candidates: candidates.map(presentRecipient),
+      }),
+    confirmation: ({ view, expiresAt, ...confirmation }: PreparedIntent) =>
+      block('intent_confirmation', {
+        ...confirmation,
+        status: 'awaiting_confirmation',
+        expiresAt: new Date(expiresAt).toISOString(),
+        operation: presentOperation(view),
+      }),
+    receipt: ({ operationId, occurredAt, view }: Extract<Outcome, { status: 'settled' }>) =>
+      block('receipt', {
+        transactionId: operationId,
+        occurredAt: new Date(occurredAt).toISOString(),
+        operation: presentOperation(view),
       }),
     error: (code: string) => block('error_notice', { code, amount: null }),
+    /** Why something cannot be done, with what the person needs to know about it. */
+    problem: (error: DomainError) => {
+      switch (error.code) {
+        case 'CAPABILITY_BLOCKED':
+          return block('restriction_notice', {
+            scope: error.scope,
+            expiresAt: error.expiresAt === null ? null : new Date(error.expiresAt).toISOString(),
+          });
+        case 'INSUFFICIENT_FUNDS':
+          return block('error_notice', { code: error.code, amount: error.missing.toJSON() });
+        case 'TRANSFER_LIMIT_EXCEEDED':
+          return block('error_notice', { code: error.code, amount: error.available.toJSON() });
+        default:
+          return block('error_notice', { code: error.code, amount: null });
+      }
+    },
   };
 }
 

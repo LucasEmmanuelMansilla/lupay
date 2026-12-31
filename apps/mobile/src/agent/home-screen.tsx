@@ -6,6 +6,7 @@ import { ApiError } from '../api/api';
 import { useApi } from '../api/api-context';
 import { createQueries } from '../api/queries';
 import { describeError } from '../blocks/copy';
+import { NewPinSheet } from '../features/step-up/pin-sheets';
 import { Card } from '../ui/card';
 import { Button, TextCommand } from '../ui/command';
 import { Notice } from '../ui/notice';
@@ -32,9 +33,11 @@ export function HomeScreen({
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isChoosingPin, setIsChoosingPin] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const me = useQuery(queries.me);
   const isPerson = me.data?.role === 'user';
+  const pinTitle = me.data?.hasPin ? 'Cambiar mi PIN' : 'Elegir mi PIN';
   const conversation = useQuery({ ...queries.conversation, enabled: isPerson });
   const error = me.error ?? conversation.error;
 
@@ -138,6 +141,17 @@ export function HomeScreen({
               label="Empezar otra conversación"
               onPress={onStartAgain}
             />
+            {isPerson ? (
+              <Row
+                title={pinTitle}
+                detail="Para confirmar cada operación"
+                label={pinTitle}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  setIsChoosingPin(true);
+                }}
+              />
+            ) : null}
             {onOpenGallery ? (
               <Row
                 title="Ver todas las pantallas"
@@ -157,6 +171,17 @@ export function HomeScreen({
             />
           </Card>
         </Sheet>
+      ) : null}
+      {isChoosingPin ? (
+        <NewPinSheet
+          command="Guardar PIN"
+          onCreated={() => {
+            setIsChoosingPin(false);
+          }}
+          onClose={() => {
+            setIsChoosingPin(false);
+          }}
+        />
       ) : null}
     </View>
   );
