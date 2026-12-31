@@ -10,11 +10,14 @@ const names: Readonly<Record<BlockType, string>> = {
   intent_confirmation: 'Una operación para confirmar',
   receipt: 'El comprobante',
   limits: 'Tus límites',
+  activity_list: 'La actividad de tu cuenta',
   restriction_notice: 'Un aviso sobre tu cuenta',
   error_notice: 'Un aviso',
   admin_user: 'Una persona',
   admin_user_list: 'Las personas',
+  admin_movement_list: 'Los movimientos de la persona',
   admin_activity: 'La actividad',
+  account_notice: 'Un aviso sobre tu cuenta',
 };
 
 type Part = { readonly type: string; readonly data?: unknown; readonly text?: string };

@@ -1,14 +1,17 @@
 import {
+  conversationResponseSchema,
   shortcutResponseSchema,
+  uiBlockSchema,
   type ChatMessage,
   type ChatProgress,
   type ConversationResponse,
   type Shortcut,
+  type ShortcutSubject,
 } from '@lupay/contracts';
 import { useChat } from '@ai-sdk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DefaultChatTransport, type UIMessage } from 'ai/ui';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { ApiError, type Api } from '../api/api';
 import { useApi } from '../api/api-context';
@@ -17,11 +20,29 @@ import { describeArrival } from './arrival';
 
 export type AgentMessage = UIMessage<unknown, { block: unknown; progress: ChatProgress }>;
 
+/** A shortcut, and what it is about. */
+type ShortcutCall = { readonly shortcut: Shortcut } & ShortcutSubject;
+
 /** Something went wrong and nothing of it is in the conversation. */
-export type Trouble = { readonly code: string; readonly shortcut: Shortcut | null };
+export type Trouble = { readonly code: string; readonly shortcut: ShortcutCall | null };
 
 const textOf = (message: AgentMessage | undefined) =>
   (message?.parts ?? []).map((part) => (part.type === 'text' ? part.text : '')).join('');
+
+/** Whether it says that LuPay changed something of the account. */
+const isNotice = ({ parts }: ChatMessage) =>
+  parts.some((part) => {
+    const block = part.type === 'data-block' ? uiBlockSchema.safeParse(part.data).data : undefined;
+    return block?.type === 'account_notice' || block?.type === 'restriction_notice';
+  });
+
+/** The id of a message changes when it is saved. The ones of its blocks do not. */
+const blockIdsOf = (messages: readonly (AgentMessage | ChatMessage)[]) =>
+  new Set(
+    messages.flatMap(({ parts }) =>
+      parts.flatMap((part) => (part.type === 'data-block' ? [part.id] : [])),
+    ),
+  );
 
 const createTransport = (api: Api, conversationId: string) =>
   new DefaultChatTransport<AgentMessage>({
@@ -50,6 +71,9 @@ export function useAgent(
   const isBusy = useRef(false);
   /** Receipts that came while the agent was writing. They wait, so as not to break its answer. */
   const arrived = useRef<readonly ChatMessage[]>([]);
+
+  /** What is on the screen, for what has to wait for the server before looking at it. */
+  const shown = useRef<readonly AgentMessage[]>(saved);
 
   const refreshWallet = () => {
     void queryClient.invalidateQueries({ queryKey: [WALLET] });
@@ -82,6 +106,10 @@ export function useAgent(
       }
     },
   });
+  const { messages: current } = chat;
+  useEffect(() => {
+    shown.current = current;
+  }, [current]);
   const isAnswering = chat.status === 'submitted' || chat.status === 'streaming';
 
   async function send(text: string) {
@@ -109,15 +137,16 @@ export function useAgent(
     }
   }
 
-  async function runShortcut(shortcut: Shortcut) {
+  async function runShortcut(call: ShortcutCall) {
     if (runningShortcut) {
       return;
     }
     setTrouble(null);
-    setRunningShortcut(shortcut);
+    setRunningShortcut(call.shortcut);
     try {
       await chat.stop();
-      const body = { conversationId, shortcut };
+      const { shortcut, userId, query, before } = call;
+      const body = { conversationId, shortcut, userId, query, before };
       const { messages } = await api.post('/v1/shortcuts', body, shortcutResponseSchema);
       chat.setMessages((current) => [...current, ...messages]);
       const answer = messages.at(-1);
@@ -126,9 +155,39 @@ export function useAgent(
       }
       refreshWallet();
     } catch (error) {
-      setTrouble({ code: error instanceof ApiError ? error.code : 'INTERNAL_ERROR', shortcut });
+      setTrouble({
+        code: error instanceof ApiError ? error.code : 'INTERNAL_ERROR',
+        shortcut: call,
+      });
     } finally {
       setRunningShortcut(null);
+    }
+  }
+
+  function receive(messages: readonly ChatMessage[]) {
+    arrived.current = [...arrived.current, ...messages];
+    showArrived();
+    const last = messages.at(-1);
+    if (last) {
+      AccessibilityInfo.announceForAccessibility(describeArrival(last));
+    }
+  }
+
+  async function catchUp() {
+    refreshWallet();
+    try {
+      const latest = await api.get('/v1/conversations/latest', conversationResponseSchema);
+      const known = blockIdsOf([...shown.current, ...arrived.current]);
+      const isNew = (message: ChatMessage) =>
+        isNotice(message) && blockIdsOf([message]).isDisjointFrom(known);
+      if (latest.conversationId === conversationId) {
+        receive(latest.messages.filter(isNew));
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        throw error;
+      }
+      // The notice is saved: it appears with the next event or the next time the app opens.
     }
   }
 
@@ -144,13 +203,8 @@ export function useAgent(
     /** Adds what the server left in the conversation outside the chat, like a receipt. */
     receive: (messages: readonly ChatMessage[]) => {
       setTrouble(null);
-      arrived.current = [...arrived.current, ...messages];
-      showArrived();
+      receive(messages);
       refreshWallet();
-      const last = messages.at(-1);
-      if (last) {
-        AccessibilityInfo.announceForAccessibility(describeArrival(last));
-      }
     },
     report: (code: string) => {
       setTrouble({ code, shortcut: null });
@@ -159,8 +213,12 @@ export function useAgent(
     stop: () => {
       void chat.stop();
     },
-    runShortcut: (shortcut: Shortcut) => {
-      void runShortcut(shortcut);
+    runShortcut: (call: ShortcutCall) => {
+      void runShortcut(call);
+    },
+    /** LuPay may have changed something of the account: shows its notice and the new data. */
+    catchUp: () => {
+      void catchUp();
     },
   };
 }

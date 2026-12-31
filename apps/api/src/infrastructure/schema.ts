@@ -249,11 +249,14 @@ export const auditLog = pgTable('audit_log', {
       'transfer',
       'bill_payment',
       'balance_adjustment',
+      'identifier_change',
+      'restriction',
+      'restriction_lift',
       'pin_change',
       'device_registration',
     ],
   }).notNull(),
-  accountId: text('account_id').notNull(),
+  accountId: text('account_id'),
   previousValue: jsonb('previous_value').$type<Readonly<Record<string, string>>>(),
   newValue: jsonb('new_value').$type<Readonly<Record<string, string>>>().notNull(),
   previousHash: text('previous_hash').notNull(),
@@ -262,10 +265,20 @@ export const auditLog = pgTable('audit_log', {
 
 export const outbox = pgTable('outbox', {
   id: serialId(),
-  type: text('type', { enum: ['alias_changed'] }).notNull(),
+  type: text('type', {
+    enum: [
+      'alias_changed',
+      'identifier_changed',
+      'balance_adjusted',
+      'restriction_added',
+      'restriction_lifted',
+    ],
+  }).notNull(),
   accountId: text('account_id').notNull(),
   createdAt: instant('created_at').notNull(),
   nextAttemptAt: instant('next_attempt_at').notNull(),
   attempts: integer('attempts').notNull(),
   processedAt: instant('processed_at'),
+  causedBy: text('caused_by'),
+  subjectId: text('subject_id'),
 });

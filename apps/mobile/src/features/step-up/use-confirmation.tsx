@@ -4,9 +4,10 @@ import {
   type BlockOf,
   type ChatMessage,
   type ConfirmationProof,
+  type IntentStatus,
 } from '@lupay/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError } from '../../api/api';
 import { useApi } from '../../api/api-context';
 import { createQueries } from '../../api/queries';
@@ -42,15 +43,22 @@ export function useConfirmation({
   const api = useApi();
   const { data: me } = useQuery(createQueries(api).me);
   const [step, setStep] = useState<Step | null>(null);
+  /** How each one ended, as the server answered. The list of the server arrives a moment later. */
+  const [endings, setEndings] = useState<ReadonlyMap<string, IntentStatus>>(new Map());
   const isWorking = useRef(false);
+
+  const end = (intentId: string, status: IntentStatus) => {
+    setEndings((current) => new Map(current).set(intentId, status));
+  };
 
   async function send(intent: Intent, proof: ConfirmationProof) {
     const { intentId, contentHash, nonce } = intent;
-    const { messages } = await api.post(
+    const { status, messages } = await api.post(
       `/v1/intents/${encodeURIComponent(intentId)}/confirm`,
       { contentHash, nonce, proof },
       confirmIntentResponseSchema,
     );
+    end(intentId, status);
     setStep(null);
     onDone(messages);
   }
@@ -128,12 +136,14 @@ export function useConfirmation({
     setStep(null);
   };
   return {
+    endingOf: useCallback((id: string) => endings.get(id) ?? null, [endings]),
     confirm: (intent: Intent) => {
       void alone(() => start(intent));
     },
     cancel: ({ intentId }: Intent) => {
       void alone(async () => {
         await api.tell('POST', `/v1/intents/${encodeURIComponent(intentId)}/cancel`, {});
+        end(intentId, 'cancelled');
         onDone([]);
       });
     },

@@ -9,7 +9,8 @@ export type RecipientCandidate = {
   readonly hasRecentAlias: boolean;
 };
 
-const wordsOf = (text: string): readonly string[] =>
+/** In lowercase and without accents. */
+export const wordsOf = (text: string): readonly string[] =>
   text
     .normalize('NFD')
     .replaceAll(/\p{M}/gu, '')

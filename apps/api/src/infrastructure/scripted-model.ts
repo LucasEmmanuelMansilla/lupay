@@ -13,6 +13,13 @@ const CHUNK_DELAY_MS = 40;
 const SEND = /(?:mand|envi|transfer|pas)\S*\s+\$?\s?([\d.]+(?:,\d{1,2})?)\s+a\s+([\w.-]{6,22})/i;
 const CHANGE_ALIAS = /cambi\S*.*alias\s+(?:a|por)\s+([\w.-]+)/i;
 
+/** "agregale 1.000 a user-julieta por una prueba". It needs the exact userId. */
+const ADJUST =
+  /(agreg|sac|quit)\S*\s+\$?\s?([\d.]+(?:,\d{1,2})?)\s+a\s+(user-[\w-]+)\s+por\s+(.+)/i;
+
+const toDecimal = (amount: string) => amount.replaceAll('.', '').replace(',', '.');
+
+/** Each role has its own tools, so only the rules of the session apply. */
 const RULES: readonly {
   readonly asks: RegExp;
   readonly toolName: string;
@@ -20,13 +27,44 @@ const RULES: readonly {
   readonly answer: string;
 }[] = [
   {
+    asks: ADJUST,
+    toolName: 'adminPrepareBalanceAdjustment',
+    input: (text) => {
+      const [, verb = '', amount = '', userId = '', reason = ''] = ADJUST.exec(text) ?? [];
+      const direction = verb.toLowerCase() === 'agreg' ? 'add' : 'remove';
+      return { userId, direction, amount: toDecimal(amount), reason };
+    },
+    answer: 'Revisá los datos y confirmá en la tarjeta.',
+  },
+  {
+    asks: /actividad|auditor/i,
+    toolName: 'adminListActivity',
+    input: () => ({ userId: null, limit: 10, before: null }),
+    answer: 'Esto es lo último que se hizo en LuPay.',
+  },
+  {
+    asks: /user-[\w-]+/i,
+    toolName: 'adminGetUser',
+    input: (text) => ({ userId: /user-[\w-]+/i.exec(text)?.[0] ?? '' }),
+    answer: 'Así está su cuenta.',
+  },
+  {
+    asks: /persona|busc/i,
+    toolName: 'adminSearchUsers',
+    input: (text) => {
+      const query = /busc\S*\s+(?:a\s+)?(.{2,60})/i.exec(text)?.[1];
+      return { query: query?.replace(/[?.]$/, '') ?? null, limit: 10, before: null };
+    },
+    answer: 'Esto es lo que encontré.',
+  },
+  {
     asks: SEND,
     toolName: 'prepareTransfer',
     input: (text) => {
       const [, amount = '', to = ''] = SEND.exec(text) ?? [];
       return {
         to,
-        amount: amount.replaceAll('.', '').replace(',', '.'),
+        amount: toDecimal(amount),
         note: null,
         replaces: null,
       };
@@ -38,6 +76,12 @@ const RULES: readonly {
     toolName: 'prepareAliasChange',
     input: (text) => ({ alias: CHANGE_ALIAS.exec(text)?.[1] ?? '' }),
     answer: 'Revisá el alias nuevo y confirmá en la tarjeta.',
+  },
+  {
+    asks: /actividad|qui[eé]n (?:cambi|toc)/i,
+    toolName: 'listActivity',
+    input: () => ({ limit: 10, before: null }),
+    answer: 'Esto es lo que se hizo en tu cuenta.',
   },
   {
     asks: /l[ií]mite/i,
@@ -80,7 +124,7 @@ const RULES: readonly {
 ];
 
 const UNKNOWN =
-  'Soy un modelo de prueba y solo entiendo pedidos simples: saldo, movimientos, facturas, límites, los datos de tu cuenta, enviar a un alias o cambiar el tuyo.';
+  'Soy un modelo de prueba y solo entiendo pedidos simples: saldo, movimientos, facturas, límites, actividad, los datos de tu cuenta, enviar a un alias o cambiar el tuyo.';
 
 function lastQuestion(prompt: CallOptions['prompt']) {
   const index = prompt.findLastIndex(({ role }) => role === 'user');
@@ -106,9 +150,11 @@ function finish(reason: 'stop' | 'tool-calls'): StreamPart {
 /** Fixed rules in place of a model: to develop and to try the app without a key and at no cost. */
 export function createScriptedModel() {
   let calls = 0;
-  const doStream = ({ prompt }: CallOptions) => {
+  const doStream = ({ prompt, tools = [] }: CallOptions) => {
     const { text, hasResult } = lastQuestion(prompt);
-    const rule = RULES.find(({ asks }) => asks.test(text));
+    const rule = RULES.find(
+      ({ asks, toolName }) => asks.test(text) && tools.some(({ name }) => name === toolName),
+    );
     calls += 1;
     const chunks: StreamPart[] =
       rule && !hasResult

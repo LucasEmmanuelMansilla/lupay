@@ -36,9 +36,8 @@ export function HomeScreen({
   const [isChoosingPin, setIsChoosingPin] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const me = useQuery(queries.me);
-  const isPerson = me.data?.role === 'user';
   const pinTitle = me.data?.hasPin ? 'Cambiar mi PIN' : 'Elegir mi PIN';
-  const conversation = useQuery({ ...queries.conversation, enabled: isPerson });
+  const conversation = useQuery({ ...queries.conversation, enabled: me.isSuccess });
   const error = me.error ?? conversation.error;
 
   const signOut = () => {
@@ -77,8 +76,9 @@ export function HomeScreen({
             </Notice>
           </View>
         ) : null}
-        {conversation.data && isPerson ? (
+        {conversation.data && me.data ? (
           <Conversation
+            role={me.data.role}
             // Another conversation, or the same one read again, starts from what the server has.
             key={`${conversation.data.conversationId}-${String(conversation.dataUpdatedAt)}`}
             conversation={conversation.data}
@@ -92,16 +92,6 @@ export function HomeScreen({
               void conversation.refetch();
             }}
           />
-        ) : me.data?.role === 'superuser' ? (
-          <View style={styles.alone}>
-            <Notice
-              icon="lock"
-              title="Esta cuenta es de superusuario"
-              command={<TextCommand title="Salir de LuPay" onPress={signOut} />}
-            >
-              Todavía no hay nada para administrar desde la app.
-            </Notice>
-          </View>
         ) : error ? (
           <View style={styles.alone}>
             <Notice
@@ -141,17 +131,15 @@ export function HomeScreen({
               label="Empezar otra conversación"
               onPress={onStartAgain}
             />
-            {isPerson ? (
-              <Row
-                title={pinTitle}
-                detail="Para confirmar cada operación"
-                label={pinTitle}
-                onPress={() => {
-                  setIsMenuOpen(false);
-                  setIsChoosingPin(true);
-                }}
-              />
-            ) : null}
+            <Row
+              title={pinTitle}
+              detail="Para confirmar cada operación"
+              label={pinTitle}
+              onPress={() => {
+                setIsMenuOpen(false);
+                setIsChoosingPin(true);
+              }}
+            />
             {onOpenGallery ? (
               <Row
                 title="Ver todas las pantallas"

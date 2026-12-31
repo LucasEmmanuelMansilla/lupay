@@ -1,20 +1,81 @@
 import { ok } from '@lupay/domain';
-import type { Dependencies, DomainEvent, Notification, Store } from './ports.ts';
+import type {
+  Account,
+  AccountNews,
+  Dependencies,
+  DomainEvent,
+  Notification,
+  Store,
+} from './ports.ts';
 
-/** Reads the current alias instead of carrying it in the event, so late events do no harm. */
-async function onAliasChanged(
+/**
+ * Reads how things are now instead of carrying it in the event, so late events do no harm. Null when
+ * there is nothing left to tell.
+ */
+async function readNews(
   { store, now }: Pick<Dependencies, 'store' | 'now'>,
+  { type, subjectId }: DomainEvent,
+  account: Account & { readonly userId: string },
+): Promise<AccountNews | null> {
+  switch (type) {
+    case 'alias_changed':
+      return account.alias ? { type, alias: account.alias } : null;
+    case 'identifier_changed':
+      return account.identifier && { type, identifier: account.identifier };
+    case 'balance_adjusted': {
+      const movement = await store.ledger.movement(account.id, subjectId ?? '');
+      return movement && { type, amount: movement.amount };
+    }
+    case 'restriction_added':
+    case 'restriction_lifted': {
+      const restrictions = await store.restrictions.ofUser(account.userId);
+      const found = restrictions.find(({ details }) => details.id === subjectId);
+      if (!found) {
+        return null;
+      }
+      const { scope, expiresAt } = found.details;
+      if (type === 'restriction_lifted') {
+        return { type, scope };
+      }
+      return found.statusAt(now()) === 'active' ? { type, scope, expiresAt } : null;
+    }
+  }
+}
+
+async function onEvent(
+  { store, now, newId }: Pick<Dependencies, 'store' | 'now' | 'newId'>,
   event: DomainEvent,
+  describeNews: NewsWriter,
 ): Promise<Notification | null> {
   const account = await store.accounts.byId(event.accountId);
-  await store.intents.supersedePendingTo(event.accountId, account?.alias ?? null);
-  if (!account?.userId || !account.alias) {
+  if (event.type === 'alias_changed' || event.type === 'identifier_changed') {
+    await store.intents.supersedePendingTo(event.accountId, {
+      alias: account?.alias ?? null,
+      identifier: account?.identifier?.value ?? null,
+    });
+  }
+  if (!account?.userId) {
     return null;
   }
-  const change = { type: event.type, alias: account.alias };
-  await store.conversations.addSystemMessage(account.userId, change, now());
-  return { userId: account.userId, event: change };
+  const { userId } = account;
+  const news = await readNews({ store, now }, event, { ...account, userId });
+  if (!news) {
+    return null;
+  }
+  if (news.type === 'restriction_added') {
+    await store.intents.cancelBlocked(userId, news.scope);
+  }
+  const isNotice = event.causedBy !== null && event.causedBy !== userId;
+  if (isNotice && (await store.conversations.latestOf(userId)) === null) {
+    // They never opened the app: the notice will be waiting for them.
+    await store.conversations.create({ id: newId(), userId, at: now() });
+  }
+  await store.conversations.addSystemMessage(userId, describeNews(news, { isNotice }), now());
+  return { userId, news };
 }
+
+/** What is saved in the conversation. A notice is also for the person, and not only for the agent. */
+type NewsWriter = (news: AccountNews, options: { readonly isNotice: boolean }) => unknown;
 
 /**
  * Processes the oldest pending event. The changes and the processed mark are saved together, so a
@@ -24,6 +85,7 @@ export const dispatchNextEvent =
   (
     deps: Dependencies,
     ports: {
+      readonly describeNews: NewsWriter;
       readonly notify: (notification: Notification) => void;
       readonly reportFailure: (event: DomainEvent, error: unknown) => void;
     },
@@ -37,7 +99,7 @@ export const dispatchNextEvent =
           return ok(null);
         }
         claimed.push(event);
-        const notification = await onAliasChanged({ store, now: deps.now }, event);
+        const notification = await onEvent({ ...deps, store }, event, ports.describeNews);
         await store.outbox.markProcessed(event.id, deps.now());
         return ok(notification);
       });

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { asc, desc, sql } from 'drizzle-orm';
-import type { AuditRecord } from '../application/ports.ts';
+import { and, asc, desc, eq, getTableColumns, lt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import type { AuditRecord, Store } from '../application/ports.ts';
 import type { Database } from './database.ts';
-import { auditLog } from './schema.ts';
+import { accounts, auditLog, users } from './schema.ts';
 
 const FIRST_HASH = '0'.repeat(64);
 /** Arbitrary constant: identifies the audit log among PostgreSQL advisory locks. */
@@ -28,7 +29,7 @@ function hashOf(record: AuditRecord, previousHash: string): string {
 }
 
 /** Each row carries the hash of the one before it, so altering any row breaks the chain. */
-export async function appendAudit(db: Database, record: AuditRecord): Promise<void> {
+async function appendAudit(db: Database, record: AuditRecord): Promise<void> {
   // Held until the transaction ends: two rows can never follow the same one.
   await db.execute(sql`SELECT pg_advisory_xact_lock(${AUDIT_LOCK})`);
   const [last] = await db
@@ -43,6 +44,34 @@ export async function appendAudit(db: Database, record: AuditRecord): Promise<vo
     previousHash,
     hash: hashOf(record, previousHash),
   });
+}
+
+const target = alias(accounts, 'target');
+
+export function auditStore(db: Database): Store['audit'] {
+  return {
+    append: (record) => appendAudit(db, record),
+    async list({ accountId, before, limit }) {
+      const rows = await db
+        .select({
+          ...getTableColumns(auditLog),
+          actorName: users.name,
+          targetName: target.holderName,
+        })
+        .from(auditLog)
+        .leftJoin(users, eq(users.id, auditLog.actorUserId))
+        .leftJoin(target, eq(target.id, auditLog.accountId))
+        .where(
+          and(
+            accountId === null ? undefined : eq(auditLog.accountId, accountId),
+            before === null ? undefined : lt(auditLog.id, before),
+          ),
+        )
+        .orderBy(desc(auditLog.id))
+        .limit(limit);
+      return rows.map(({ occurredAt, ...row }) => ({ ...row, occurredAt: occurredAt.getTime() }));
+    },
+  };
 }
 
 /** Returns the id of the first altered row, or null when the whole chain is intact. */

@@ -19,7 +19,7 @@ const closedCopy: Readonly<Record<Closed, { readonly title: string; readonly hel
   settled: { title: 'Listo, ya se hizo', help: 'El comprobante está más abajo.' },
   failed: { title: 'No se pudo completar', help: NOTHING_MOVED },
   expired: { title: 'Se venció sin confirmar', help: `${NOTHING_MOVED} Pedila de nuevo.` },
-  cancelled: { title: 'La cancelaste', help: NOTHING_MOVED },
+  cancelled: { title: 'Operación cancelada', help: NOTHING_MOVED },
   superseded: {
     title: 'Esta operación ya no vale',
     help: `Cambió algún dato y hay que prepararla de nuevo. ${NOTHING_MOVED}`,
@@ -50,7 +50,7 @@ export function IntentConfirmation({ block }: { readonly block: BlockOf<'intent_
   return (
     <Card>
       <OperationSummary operation={operation} stage="before" />
-      <OperationDetails operation={operation} now={now} showsBalance />
+      <OperationDetails operation={operation} now={now} isPending />
       <View style={styles.commands}>
         <Button
           title={commandOf(operation)}

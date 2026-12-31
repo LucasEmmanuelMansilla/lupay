@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { ok } from '@lupay/domain';
 import type { Logger } from 'pino';
 import type { AgentModel } from './agent/agent-model.ts';
 import { createAssistant } from './agent/assistant.ts';
 import { createBlockPresenter } from './agent/blocks.ts';
-import { outcomeMessage, toChatMessages } from './agent/history.ts';
+import { newsMessage, outcomeMessage, toChatMessages } from './agent/history.ts';
 import { dispatchNextEvent } from './application/dispatch-event.ts';
 import type { Dependencies } from './application/ports.ts';
 import { createConfirmations, createUseCases } from './application/use-cases.ts';
@@ -18,6 +18,7 @@ import { createEventHub } from './infrastructure/event-hub.ts';
 import { createScriptedModel } from './infrastructure/scripted-model.ts';
 import { createSecurity, fingerprint } from './infrastructure/security.ts';
 import { createStore, createUnitOfWork } from './infrastructure/store.ts';
+import { presentNews } from './presentation/admin.ts';
 import { createRateLimit } from './rate-limit.ts';
 
 const HEARTBEAT_MS = 20_000;
@@ -30,6 +31,7 @@ export function createDependencies(
   return {
     now,
     newId: randomUUID,
+    randomDigits: (length) => Array.from({ length }, () => randomInt(10).toString()).join(''),
     fingerprint,
     store: createStore(db),
     atomically: createUnitOfWork(db),
@@ -76,7 +78,7 @@ export function compose(options: {
   const { db, logger } = options;
   const deps = createDependencies(db, options.now);
   const useCases = createUseCases(deps);
-  const { queries, commands } = useCases;
+  const { queries, adminQueries, commands, intents } = useCases;
   const guard = createAttemptGuard(db, deps.now);
   const present = createBlockPresenter(deps);
   const confirmations = createConfirmations(deps, {
@@ -94,7 +96,7 @@ export function compose(options: {
   };
   const app = createApp({
     queries,
-    listIntents: useCases.intents.list,
+    listIntents: intents.list,
     confirmations: {
       ...confirmations,
       async confirm(actor, request) {
@@ -134,10 +136,13 @@ export function compose(options: {
     heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
   });
   const dispatchNext = dispatchNextEvent(deps, {
-    notify: hub.notify,
+    describeNews: (news, options) => newsMessage(news, options, present),
+    notify: ({ userId, news }) => {
+      hub.notify(userId, presentNews(news));
+    },
     reportFailure: ({ id, type }, error) => {
       logger.error({ eventId: id.toString(), type, error }, 'event failed, it will be retried');
     },
   });
-  return { app, commands, queries, intents: useCases.intents, dispatchNext };
+  return { app, commands, queries, adminQueries, intents, dispatchNext };
 }

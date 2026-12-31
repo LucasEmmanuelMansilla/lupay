@@ -1,4 +1,12 @@
-export { Cbu, Cvu, parseAccountIdentifier, type AccountIdentifier } from './account-identifier.ts';
+export {
+  Cbu,
+  Cvu,
+  generateIdentifier,
+  LUPAY_BANK,
+  LUPAY_PSP_CODE,
+  parseAccountIdentifier,
+  type AccountIdentifier,
+} from './account-identifier.ts';
 export { Alias } from './alias.ts';
 export { Bill } from './bill.ts';
 export { CalendarDate, type Instant } from './calendar-date.ts';
@@ -21,4 +29,4 @@ export {
 } from './policies.ts';
 export { checkCapability, Restriction } from './restriction.ts';
 export { err, ok, type Result } from './result.ts';
-export { TransferNote } from './transfer-note.ts';
+export { parseReason, TransferNote } from './transfer-note.ts';

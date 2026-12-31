@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useApi } from '../api/api-context';
@@ -8,7 +9,7 @@ import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme/theme';
 import { size, space } from '../ui/theme/tokens';
 
-function Balance() {
+function BalanceAmount() {
   const { data, isError, refetch } = useQuery(createQueries(useApi()).balance);
   const { format, speak } = usePrivateMoney();
   if (data) {
@@ -35,20 +36,40 @@ function Balance() {
   );
 }
 
+export const Balance = () => (
+  <>
+    <Text variant="detail" color="soft" aria-hidden>
+      Saldo disponible
+    </Text>
+    <BalanceAmount />
+  </>
+);
+
+/** The superuser has no money of their own. It says which powers they are using. */
+export const AdminTitle = () => (
+  <>
+    <Text variant="detail" color="soft">
+      LuPay
+    </Text>
+    <Text variant="title">Administración</Text>
+  </>
+);
+
 /** Always there: the balance, the way to cover it, and what is not part of the conversation. */
-export function Header({ onOpenMenu }: { readonly onOpenMenu: () => void }) {
+export function Header({
+  children,
+  onOpenMenu,
+}: {
+  readonly children: ReactNode;
+  readonly onOpenMenu: () => void;
+}) {
   const { colors } = useTheme();
   const { hidesAmounts, onToggleAmounts } = useBlockEnvironment();
   return (
     <View
       style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.line }]}
     >
-      <View style={styles.balance}>
-        <Text variant="detail" color="soft" aria-hidden>
-          Saldo disponible
-        </Text>
-        <Balance />
-      </View>
+      <View style={styles.title}>{children}</View>
       <IconButton
         name={hidesAmounts ? 'Mostrar montos' : 'Ocultar montos'}
         icon={hidesAmounts ? 'eyeOff' : 'eye'}
@@ -68,5 +89,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
     borderBottomWidth: size.hairline,
   },
-  balance: { flex: 1 },
+  title: { flex: 1 },
 });

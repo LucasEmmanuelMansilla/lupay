@@ -6,15 +6,11 @@ import { TextField } from '../ui/text-field';
 import { useTheme } from '../ui/theme/theme';
 import { size, space } from '../ui/theme/tokens';
 
-const chips: readonly { readonly title: string; readonly shortcut: Shortcut }[] = [
-  { title: 'Movimientos', shortcut: 'movements' },
-  { title: 'Facturas', shortcut: 'bills' },
-  { title: 'Tu CVU y alias', shortcut: 'account' },
-  { title: 'Límites', shortcut: 'limits' },
-];
+export type ShortcutChip = { readonly title: string; readonly shortcut: Shortcut };
 
 /** Where the person writes, with what they can ask in one tap above it. */
 export function Composer({
+  chips,
   draft,
   isAnswering,
   onChangeDraft,
@@ -22,6 +18,7 @@ export function Composer({
   onStop,
   onShortcut,
 }: {
+  readonly chips: readonly ShortcutChip[];
   readonly draft: string;
   readonly isAnswering: boolean;
   readonly onChangeDraft: (text: string) => void;

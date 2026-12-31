@@ -1,11 +1,23 @@
 import { Intent } from '@lupay/domain';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { OperationContent, Store, StoredIntent } from '../application/ports.ts';
 import type { Database } from './database.ts';
 import { devices, intents, pins } from './schema.ts';
 
 const minorUnits = z.string().regex(/^[1-9][0-9]*$/);
+
+const scope = z.enum(['transfers', 'bill_payments', 'alias_change', 'login', 'all']);
+
+const adminContent = <Kind extends string, Shape extends z.ZodRawShape>(kind: Kind, shape: Shape) =>
+  z.strictObject({
+    kind: z.literal(kind),
+    targetUserId: z.string(),
+    targetAccountId: z.string(),
+    targetName: z.string(),
+    reason: z.string(),
+    ...shape,
+  });
 
 const contentSchema: z.ZodType<OperationContent> = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -28,6 +40,11 @@ const contentSchema: z.ZodType<OperationContent> = z.discriminatedUnion('kind', 
     currentAlias: z.string(),
     nextAlias: z.string(),
   }),
+  adminContent('balance_adjustment', { requestedMinor: z.string().regex(/^-?[1-9][0-9]*$/) }),
+  adminContent('admin_alias_change', { currentAlias: z.string(), nextAlias: z.string() }),
+  adminContent('identifier_change', { currentIdentifier: z.string(), nextIdentifier: z.string() }),
+  adminContent('restriction', { scope, expiresAt: z.string() }),
+  adminContent('restriction_lift', { restrictionId: z.string(), scope }),
 ]);
 
 function toStoredIntent(row: typeof intents.$inferSelect): StoredIntent {
@@ -104,15 +121,31 @@ export function intentStore(db: Database): Store['intents'] {
         })
         .where(and(eq(intents.ownerId, ownerId), isWaiting, isReplaced));
     },
-    async supersedePendingTo(accountId, currentAlias) {
+    async supersedePendingTo(accountId, { alias, identifier }) {
       await db
         .update(intents)
         .set({ status: 'superseded' })
         .where(
           and(
             eq(intents.targetAccountId, accountId),
+            eq(intents.capability, 'transfers'),
             isWaiting,
-            sql`${intents.content} ->> 'toAlias' IS DISTINCT FROM ${currentAlias}::text`,
+            or(
+              sql`${intents.content} ->> 'toAlias' IS DISTINCT FROM ${alias}::text`,
+              sql`${intents.content} ->> 'toIdentifier' IS DISTINCT FROM ${identifier ?? ''}::text`,
+            ),
+          ),
+        );
+    },
+    async cancelBlocked(ownerId, scope) {
+      await db
+        .update(intents)
+        .set({ status: 'cancelled' })
+        .where(
+          and(
+            eq(intents.ownerId, ownerId),
+            isWaiting,
+            scope === 'all' ? isNotNull(intents.capability) : eq(intents.capability, scope),
           ),
         );
     },

@@ -1,22 +1,13 @@
-import type { ChatProgress } from '@lupay/contracts';
-import { tool } from 'ai';
 import { z } from 'zod';
-import type { Finder, Finding, ToolName } from './findings.ts';
-
-const define = <Schema extends z.ZodType>(
-  description: string,
-  inputSchema: Schema,
-  execute: (input: z.infer<Schema>) => Promise<Finding>,
-) =>
-  tool({
-    description,
-    inputSchema,
-    strict: true,
-    execute: (input: z.infer<Schema>) => execute(input),
-    toModelOutput: ({ output }) => ({ type: 'json', value: output.forModel }),
-  });
+import { define } from './define-tool.ts';
+import type { Finder } from './findings.ts';
 
 const noInput = z.strictObject({});
+const before = z
+  .string()
+  .regex(/^[1-9][0-9]{0,17}$/)
+  .nullable()
+  .describe('El valor next de la página anterior, o null para empezar por el más nuevo.');
 
 /**
  * The first ones read. The last ones leave an operation ready and nothing else: there is no tool to
@@ -32,11 +23,7 @@ export const createTools = (finder: Finder) => ({
     'Movimientos de la cuenta, del más nuevo al más viejo: envíos, cobros, pagos y ajustes. Usala cuando pregunten qué pagaron, qué enviaron o qué recibieron, y para encontrar el movementId de uno en particular.',
     z.strictObject({
       limit: z.int().min(1).max(50).describe('Cuántos traer. 10 si no piden una cantidad.'),
-      before: z
-        .string()
-        .regex(/^[1-9][0-9]{0,17}$/)
-        .nullable()
-        .describe('El valor next de la página anterior, o null para empezar por el más nuevo.'),
+      before,
     }),
     finder.listMovements,
   ),
@@ -68,6 +55,14 @@ export const createTools = (finder: Finder) => ({
     'Cuánto se puede enviar por transferencia, por día y lo que queda disponible hoy. Usala cuando pregunten por límites o si pueden enviar un importe grande.',
     noInput,
     finder.getLimits,
+  ),
+  listActivity: define(
+    'El registro de lo que se hizo en la cuenta, quién lo hizo (la persona o LuPay) y cuándo: cambios de alias, de CVU y de PIN, teléfonos registrados, bloqueos, ajustes, envíos y pagos. Usala cuando pregunten quién o cuándo cambió algo, o si alguien tocó su cuenta. Para el dinero que entró o salió, usá listMovements.',
+    z.strictObject({
+      limit: z.int().min(1).max(20).describe('Cuántos traer. 10 si no piden una cantidad.'),
+      before,
+    }),
+    finder.listActivity,
   ),
   prepareTransfer: define(
     'Prepara un envío de dinero para que la persona lo confirme en la tarjeta. No envía nada. Usala cuando la persona pida enviar o transferir y ya sepas a quién y cuánto. Si nombró a alguien, buscalo antes con searchRecipient.',
@@ -119,24 +114,3 @@ export const createTools = (finder: Finder) => ({
     finder.prepareAliasChange,
   ),
 });
-
-const BLOCK_OF: Readonly<Record<ToolName, ChatProgress['type']>> = {
-  getBalance: 'balance',
-  listMovements: 'movement_list',
-  getMovement: 'movement_detail',
-  getAccountData: 'account_data',
-  listBills: 'bill_list',
-  searchRecipient: 'recipient_picker',
-  getLimits: 'limits',
-  prepareTransfer: 'intent_confirmation',
-  prepareBillPayment: 'intent_confirmation',
-  prepareAliasChange: 'intent_confirmation',
-};
-
-const searchInput = z.object({ query: z.string() });
-
-/** What the app says while the tool works. */
-export function progressOf(toolName: ToolName, input: unknown): ChatProgress {
-  const search = searchInput.safeParse(input);
-  return { type: BLOCK_OF[toolName], subject: search.success ? search.data.query : null };
-}

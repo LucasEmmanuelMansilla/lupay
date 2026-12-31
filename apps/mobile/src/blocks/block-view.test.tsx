@@ -145,6 +145,11 @@ describe('covering the amounts', () => {
     ['intent_confirmation', 'Envío', /320[.]?500|305[.]?500/],
     ['intent_confirmation', 'Pago de servicio', /320[.]?500|297[.]?505/],
     ['admin_user', 'Con bloqueo', /850[.]?000/],
+    ['admin_movement_list', 'Con datos', /8[.]?200|42[.]?000|48[.]?320/],
+    ['admin_activity', 'Con datos', /7[.]?654|5[.]?000/],
+    ['activity_list', 'Con datos', /7[.]?654/],
+    ['account_notice', 'Dinero acreditado', /50[.]?000/],
+    ['intent_confirmation', 'Agregar dinero', /320[.]?500|370[.]?500/],
   ] as const)('covers %s, %s, also for the screen reader', async (type, name, secret) => {
     const shown = await render(setUp(sample(type, name)).element);
     expect(JSON.stringify(screen.toJSON())).toMatch(secret);
@@ -180,6 +185,98 @@ test('a movement says its direction without relying on the icon or the color', a
 test('a receipt does not reveal the balance', async () => {
   await render(setUp(sample('receipt', 'Envío')).element);
   expect(screen.queryByText('Te van a quedar')).not.toBeOnTheScreen();
+});
+
+test('the own activity says what changed and whether it was the person or LuPay', async () => {
+  const { element, actions } = setUp(sample('activity_list', 'Con datos'));
+  await render(element);
+  for (const label of [
+    'Bloqueo levantado. Envíos. LuPay. Hoy, 17:20',
+    'Cambio de PIN. Vos, desde la app. Hoy, 16:00',
+    'Cambio de alias. De juli.vieja.luna a julieta.mate.sol. LuPay. Hoy, 15:20',
+  ]) {
+    expect(screen.getByLabelText(label)).toBeOnTheScreen();
+  }
+  await userEvent.press(screen.getByRole('button', { name: 'Ver actividad anterior' }));
+  expect(actions).toEqual([{ type: 'run_shortcut', shortcut: 'activity', before: 'cursor-2' }]);
+});
+
+describe('for the superuser', () => {
+  test('an adjustment names the person, the reason and what it leaves', async () => {
+    await render(setUp(sample('intent_confirmation', 'Quitar más de lo que hay')).element);
+    for (const text of [
+      'Vas a quitar hasta',
+      'a Julieta Ferreyra',
+      'user-julieta',
+      'julieta.mate.sol',
+      'Lo pidió por teléfono',
+      'Tiene menos que eso',
+    ]) {
+      expect(screen.getByText(text)).toBeOnTheScreen();
+    }
+    expect(screen.getByRole('button', { name: 'Quitar hasta $ 400.000' })).toBeOnTheScreen();
+  });
+
+  test('its receipt says what was really removed, and what was asked for', async () => {
+    await render(setUp(sample('receipt', 'Dinero quitado')).element);
+    expect(screen.getByText('$ 320.500,50')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Habías pedido: 400000 pesos')).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['Cambiar el alias de otra persona', 'Cambiar alias', 'juli.bici.azul'],
+    ['Cambiar un CVU', 'Cambiar CVU', '0009999000000000000420'],
+    ['Bloquear envíos', 'Bloquear envíos', 'Puede cortar algo en curso'],
+    ['Bloquear toda la cuenta', 'Bloquear toda la cuenta', 'Se va a cerrar su sesión'],
+    ['Levantar un bloqueo', 'Levantar bloqueo', 'Vas a levantar el bloqueo de'],
+  ])('%s: the button says what it does', async (name, command, text) => {
+    await render(setUp(sample('intent_confirmation', name)).element);
+    expect(screen.getByRole('button', { name: command })).toBeOnTheScreen();
+    expect(screen.getByText(text)).toBeOnTheScreen();
+    expect(screen.getByText(/^(?:a|de) Julieta Ferreyra$/)).toBeOnTheScreen();
+  });
+
+  test('everything is asked for without the agent, about the same person', async () => {
+    const press = async (type: BlockType, name: string, button: string | RegExp) => {
+      const { element, actions } = setUp(sample(type, name));
+      const { unmount } = await render(element);
+      await userEvent.press(screen.getByRole('button', { name: button }));
+      await unmount();
+      return actions;
+    };
+    const run = { type: 'run_shortcut' };
+    const userId = 'user-julieta';
+    expect(await press('admin_user_list', 'Con datos', /^Julieta/)).toEqual([
+      { ...run, shortcut: 'admin_person', userId },
+    ]);
+    expect(await press('admin_user_list', 'Con datos', 'Ver más personas')).toEqual([
+      { ...run, shortcut: 'admin_people', before: 'cursor-2' },
+    ]);
+    expect(await press('admin_user', 'Con bloqueo', 'Ver sus movimientos')).toEqual([
+      { ...run, shortcut: 'admin_movements', userId },
+    ]);
+    expect(await press('admin_movement_list', 'Con datos', 'Ver movimientos anteriores')).toEqual([
+      { ...run, shortcut: 'admin_movements', userId, before: 'cursor-2' },
+    ]);
+    expect(await press('admin_user', 'Datos de hace un rato', 'Actualizar')).toEqual([
+      { ...run, shortcut: 'admin_person', userId },
+    ]);
+  });
+
+  test('the movements of someone else are not told as their own', async () => {
+    await render(setUp(sample('admin_movement_list', 'Con datos')).element);
+    expect(screen.getByLabelText(/^Tomás Quiroga\. Envió 8200 pesos/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Enviaste|Recibiste/)).not.toBeOnTheScreen();
+  });
+
+  test('the activity says what changed, why and who did it', async () => {
+    await render(setUp(sample('admin_activity', 'Con datos')).element);
+    expect(
+      screen.getByLabelText(
+        'Cambio de alias: Julieta Ferreyra. De juli.vieja.luna a julieta.mate.sol. Motivo: Lo pidió por teléfono. Administración, desde el agente. Hoy, 15:20',
+      ),
+    ).toBeOnTheScreen();
+  });
 });
 
 describe('the picture of a party', () => {

@@ -1,28 +1,27 @@
-import type { BlockOf } from '@lupay/contracts';
+import type { BlockAction, BlockOf } from '@lupay/contracts';
+import { View } from 'react-native';
 import { Card } from '../ui/card';
-import { TextCommand } from '../ui/command';
 import { Facts } from '../ui/facts';
 import { capitalize, formatMoment } from '../ui/format';
 import { Hint, Notice } from '../ui/notice';
 import { Row } from '../ui/row';
 import { size } from '../ui/theme/tokens';
+import { ActionCommand } from './action-command';
+import { actionNames, useChangeText } from './activity';
+import { activityShortcut, peopleShortcut } from './admin-shortcuts';
 import { Avatar } from './avatar';
 import { restrictionCopy } from './copy';
 import { useBlockEnvironment, usePrivateMoney } from './environment';
 import { identifierFact } from './identifier-fact';
+import { OtherMovementRow } from './movements';
 import { Summary } from './summary';
 
-function MoreCommand({ title, next }: { readonly title: string; readonly next: string | null }) {
-  const { onAction } = useBlockEnvironment();
-  return next === null ? null : (
-    <TextCommand
-      title={title}
-      onPress={() => {
-        onAction({ type: 'load_more', cursor: next });
-      }}
-    />
-  );
-}
+const movementsShortcut = (userId: string, before?: string): BlockAction => ({
+  type: 'run_shortcut',
+  shortcut: 'admin_movements',
+  userId,
+  ...(before === undefined ? {} : { before }),
+});
 
 export function AdminUser({ block }: { readonly block: BlockOf<'admin_user'> }) {
   const now = useBlockEnvironment().now();
@@ -49,13 +48,17 @@ export function AdminUser({ block }: { readonly block: BlockOf<'admin_user'> }) 
           {`${reason}. ${expiresAt === null ? 'Sin fecha de fin.' : `Termina: ${formatMoment(expiresAt, now)}.`}`}
         </Hint>
       ))}
+      <View>
+        <ActionCommand title="Ver sus movimientos" action={movementsShortcut(userId)} />
+        <ActionCommand title="Ver la actividad de su cuenta" action={activityShortcut(userId)} />
+      </View>
     </Card>
   );
 }
 
 export function AdminUserList({ block }: { readonly block: BlockOf<'admin_user_list'> }) {
   const { onAction } = useBlockEnvironment();
-  const { people, next } = block.data;
+  const { query, people, next } = block.data;
   if (people.length === 0) {
     return (
       <Notice icon="empty" title="No hay personas que coincidan">
@@ -76,27 +79,75 @@ export function AdminUserList({ block }: { readonly block: BlockOf<'admin_user_l
             isWarning={isRestricted}
             label={`${holderName}. ${detail}`}
             onPress={() => {
-              onAction({ type: 'open_detail', id: userId });
+              onAction({ type: 'run_shortcut', shortcut: 'admin_person', userId });
             }}
           />
         );
       })}
-      <MoreCommand title="Ver más personas" next={next} />
+      {next === null ? null : (
+        <ActionCommand title="Ver más personas" action={peopleShortcut(query, next)} />
+      )}
     </Card>
   );
 }
 
-const actionNames = {
-  alias_change: 'Cambio de alias',
-  transfer: 'Envío',
-  bill_payment: 'Pago de servicio',
-  balance_adjustment: 'Ajuste de saldo',
-} as const;
+export function AdminMovementList({ block }: { readonly block: BlockOf<'admin_movement_list'> }) {
+  const { person, movements, next } = block.data;
+  if (movements.length === 0) {
+    return (
+      <Notice icon="empty" title={`${person.holderName} no tiene movimientos`}>
+        Cuando envíe o reciba dinero, lo vas a ver acá.
+      </Notice>
+    );
+  }
+  return (
+    <Card isPadded={false}>
+      <Row
+        avatar={<Avatar picture={person.picture} direction={null} />}
+        title={person.holderName}
+        detail="Movimientos de su cuenta"
+        label={`Movimientos de ${person.holderName}`}
+      />
+      {movements.map((movement) => (
+        <OtherMovementRow key={movement.id} movement={movement} />
+      ))}
+      {next === null ? null : (
+        <ActionCommand
+          title="Ver movimientos anteriores"
+          action={movementsShortcut(person.userId, next)}
+        />
+      )}
+    </Card>
+  );
+}
+
+type Entry = BlockOf<'admin_activity'>['data']['entries'][number];
+
 const channelNames = { app: 'la app', agent: 'el agente', system: 'el sistema' } as const;
 
-export function AdminActivity({ block }: { readonly block: BlockOf<'admin_activity'> }) {
+function ActivityRow({ entry }: { readonly entry: Entry }) {
   const now = useBlockEnvironment().now();
-  const { entries, next } = block.data;
+  const describeChange = useChangeText();
+  const { action, actorName, channel, targetName, reason } = entry;
+  const describe = (isSpoken: boolean) =>
+    [
+      describeChange(entry, isSpoken),
+      reason === null ? '' : `Motivo: ${reason}`,
+      `${actorName ?? 'LuPay'}, desde ${channelNames[channel]}`,
+      capitalize(formatMoment(entry.occurredAt, now)),
+    ].filter((line) => line !== '');
+  const title = `${actionNames[action]}: ${targetName}`;
+  return (
+    <Row
+      title={title}
+      detail={describe(false).join('\n')}
+      label={`${title}. ${describe(true).join('. ')}`}
+    />
+  );
+}
+
+export function AdminActivity({ block }: { readonly block: BlockOf<'admin_activity'> }) {
+  const { userId, entries, next } = block.data;
   if (entries.length === 0) {
     return (
       <Notice icon="empty" title="No hay actividad">
@@ -106,15 +157,12 @@ export function AdminActivity({ block }: { readonly block: BlockOf<'admin_activi
   }
   return (
     <Card isPadded={false}>
-      {entries.map((entry) => {
-        const { action, actorName, targetName, previousValue, newValue } = entry;
-        const change = previousValue === null ? newValue : `De ${previousValue} a ${newValue}`;
-        const author = `${actorName ?? 'LuPay'}, desde ${channelNames[entry.channel]}`;
-        const title = `${actionNames[action]} de ${targetName}`;
-        const detail = `${change}\n${author}\n${capitalize(formatMoment(entry.occurredAt, now))}`;
-        return <Row key={entry.id} title={title} detail={detail} label={`${title}. ${detail}`} />;
-      })}
-      <MoreCommand title="Ver actividad anterior" next={next} />
+      {entries.map((entry) => (
+        <ActivityRow key={entry.id} entry={entry} />
+      ))}
+      {next === null ? null : (
+        <ActionCommand title="Ver actividad anterior" action={activityShortcut(userId, next)} />
+      )}
     </Card>
   );
 }

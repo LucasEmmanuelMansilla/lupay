@@ -4,6 +4,8 @@ import {
   Cbu,
   Cvu,
   LedgerTransaction,
+  LUPAY_BANK,
+  LUPAY_PSP_CODE,
   Money,
   ok,
   TransferNote,
@@ -18,9 +20,6 @@ import {
   credentials,
   users,
 } from '../infrastructure/schema.ts';
-
-const PSP_CODE = '9999';
-const BANK = { entity: '999', branch: '0001' };
 
 function orThrow<T>(result: { ok: true; value: T } | { ok: false; error: { code: string } }): T {
   if (!result.ok) {
@@ -77,8 +76,8 @@ export async function openAccount(db: Database, account: NewAccount): Promise<vo
   const at = new Date(account.now);
   const identifier =
     kind === 'user'
-      ? orThrow(Cvu.create({ pspCode: PSP_CODE, customer: account.customer }))
-      : orThrow(Cbu.create({ ...BANK, account: account.bankAccount }));
+      ? orThrow(Cvu.create({ pspCode: LUPAY_PSP_CODE, customer: account.customer }))
+      : orThrow(Cbu.create({ ...LUPAY_BANK, account: account.bankAccount }));
   await db.insert(accounts).values({
     id,
     kind,

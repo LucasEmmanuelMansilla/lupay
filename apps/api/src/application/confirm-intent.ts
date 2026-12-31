@@ -1,5 +1,11 @@
 import { err, ok, type DomainError, type Instant, type Result } from '@lupay/domain';
-import { accountsOf, execute, planOperation, requestOf, type OperationView } from './operation.ts';
+import {
+  execute,
+  lockAccounts,
+  planOperation,
+  requestOf,
+  type OperationView,
+} from './operation.ts';
 import type {
   Actor,
   Confirmation,
@@ -85,19 +91,15 @@ async function settle(
   if (!confirmed.ok) {
     return confirmed;
   }
-  const own = await store.accounts.ofUser(actor.userId);
-  if (!own) {
-    return err({ code: 'ACCOUNT_NOT_FOUND' });
-  }
   const { content } = stored;
-  await store.accounts.lock(accountsOf(content, own.id));
+  await lockAccounts(store, actor.userId, content);
 
   // Having been valid when it was prepared is not enough: everything is checked again.
   const request = requestOf(content);
   if (!request.ok) {
     return request;
   }
-  const plan = await planOperation({ store, userId: actor.userId, own, at }, request.value);
+  const plan = await planOperation({ store, userId: actor.userId, at }, request.value);
   if (!plan.ok) {
     return plan;
   }
@@ -105,7 +107,9 @@ async function settle(
     // It would no longer do what the person saw: another alias, another name or another amount.
     return err({ code: 'INTENT_SUPERSEDED' });
   }
-  const operation = await execute({ ...deps, now: () => at }, store, actor, { intentId, content });
+  const { view } = plan.value;
+  const now = () => at;
+  const operation = await execute({ ...deps, now }, store, actor, { intentId, content, view });
   if (!operation.ok) {
     return operation;
   }
@@ -118,7 +122,7 @@ async function settle(
     intentId,
     operationId: operation.value,
     occurredAt: at,
-    view: plan.value.view,
+    view,
   };
   return ok({ status: 'settled', message: await close(store, ports, stored, outcome, at) });
 }
@@ -150,8 +154,8 @@ async function giveUp(
 }
 
 /**
- * The only way in which a person moves money or changes their alias. It never goes through the
- * model nor the chat (INV-6), and repeating it does nothing twice (INV-5).
+ * The only way to move money or to change anything of an account, also for the superuser. It never
+ * goes through the model nor the chat (INV-6), and repeating it does nothing twice (INV-5).
  */
 export const confirmIntent =
   (deps: Dependencies, ports: ConfirmationPorts) =>

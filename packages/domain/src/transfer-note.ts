@@ -22,3 +22,12 @@ export class TransferNote {
       : err({ code: 'INVALID_NOTE' });
   }
 }
+
+/** Why the superuser changes something. An internal note: the affected person never sees it. */
+export function parseReason(text: string): Result<string, DomainError> {
+  const note = TransferNote.parse(text);
+  if (!note.ok) {
+    return note;
+  }
+  return note.value.value === '' ? err({ code: 'REASON_REQUIRED' }) : ok(note.value.value);
+}

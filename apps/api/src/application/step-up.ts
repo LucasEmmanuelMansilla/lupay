@@ -46,20 +46,15 @@ async function audit(
   store: Store,
   actor: Actor,
   record: Pick<AuditRecord, 'action' | 'newValue' | 'occurredAt'>,
-): Promise<Result<void, DomainError>> {
+): Promise<void> {
   const own = await store.accounts.ofUser(actor.userId);
-  if (!own) {
-    return err({ code: 'ACCOUNT_NOT_FOUND' });
-  }
-  const { channel, userId: actorUserId } = actor;
   await store.audit.append({
     ...record,
-    channel,
-    actorUserId,
-    accountId: own.id,
+    channel: actor.channel,
+    actorUserId: actor.userId,
+    accountId: own?.id ?? null, // The superuser has no account.
     previousValue: null,
   });
-  return ok(undefined);
 }
 
 export const hasPin =
@@ -90,7 +85,8 @@ export const setPin =
       const occurredAt = deps.now();
       await store.pins.save(actor.userId, hash, occurredAt);
       await store.devices.revokeAll(actor.userId, occurredAt);
-      return audit(store, actor, { action: 'pin_change', newValue: {}, occurredAt });
+      await audit(store, actor, { action: 'pin_change', newValue: {}, occurredAt });
+      return ok(undefined);
     });
     if (saved.ok) {
       await security.forgetPinAttempts(actor.userId);
@@ -118,11 +114,12 @@ export const registerDevice =
       const at = deps.now();
       await store.devices.revokeAll(actor.userId, at);
       await store.devices.add({ id: deviceId, userId: actor.userId, at });
-      return audit(store, actor, {
+      await audit(store, actor, {
         action: 'device_registration',
         newValue: { deviceId },
         occurredAt: at,
       });
+      return ok(undefined);
     });
     return saved.ok ? ok({ deviceId, secret: ports.security.secretOf(deviceId) }) : saved;
   };

@@ -3,6 +3,7 @@ import {
   type BlockAction,
   type BlockOf,
   type ConversationResponse,
+  type MeResponse,
 } from '@lupay/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApi } from '../api/api-context';
 import { createQueries } from '../api/queries';
 import { BlockEnvironmentProvider, type BlockEnvironment } from '../blocks/environment';
+import { useServerEvents } from '../features/realtime/use-server-events';
 import { useConfirmation } from '../features/step-up/use-confirmation';
 import { useScreenReader } from '../ui/accessibility-settings';
 import { space } from '../ui/theme/tokens';
@@ -18,7 +20,7 @@ import { Composer } from './composer';
 import { Header } from './header';
 import { MessageView } from './message-view';
 import { MovementSheet, OlderMovementsSheet } from './movement-sheets';
-import { StartingPoints } from './starting-points';
+import { roleKits } from './role-kit';
 import { TroubleNotice } from './trouble-notice';
 import { useAgent, type AgentMessage } from './use-agent';
 import { Working } from './working';
@@ -48,6 +50,7 @@ function findIntents(messages: readonly AgentMessage[]) {
 }
 
 export function Conversation({
+  role,
   conversation,
   hidesAmounts,
   onToggleAmounts,
@@ -55,6 +58,7 @@ export function Conversation({
   onReload,
   onStartAgain,
 }: {
+  readonly role: MeResponse['role'];
   readonly conversation: ConversationResponse;
   readonly hidesAmounts: boolean;
   readonly onToggleAmounts: () => void;
@@ -62,6 +66,7 @@ export function Conversation({
   readonly onReload: () => void;
   readonly onStartAgain: () => void;
 }) {
+  const { Title, Start, chips, hasNews } = roleKits[role];
   const [draft, setDraft] = useState('');
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const agent = useAgent(conversation, (text) => {
@@ -70,15 +75,17 @@ export function Conversation({
   const { messages, trouble, runningShortcut, isAnswering, progress } = agent;
   const { send, runShortcut } = agent;
   const confirmation = useConfirmation({ onDone: agent.receive, onTrouble: agent.report });
-  const { confirm, cancel } = confirmation;
+  const { confirm, cancel, endingOf } = confirmation;
+  useServerEvents({ isEnabled: hasNews, onNews: agent.catchUp });
   const intents = useMemo(() => findIntents(messages), [messages]);
   const { data: states } = useQuery({
     ...createQueries(useApi()).intents(conversation.conversationId),
     enabled: intents.size > 0,
   });
   const statusOf = useCallback(
-    (id: string) => states?.intents.find(({ intentId }) => intentId === id)?.status ?? null,
-    [states],
+    (id: string) =>
+      endingOf(id) ?? states?.intents.find(({ intentId }) => intentId === id)?.status ?? null,
+    [endingOf, states],
   );
   const insets = useSafeAreaInsets();
   const hasScreenReader = useScreenReader();
@@ -92,7 +99,7 @@ export function Conversation({
       switch (action.type) {
         case 'run_shortcut':
           isFollowing.current = true;
-          runShortcut(action.shortcut);
+          runShortcut(action);
           break;
         case 'suggest_message':
           isFollowing.current = true;
@@ -140,7 +147,9 @@ export function Conversation({
 
   return (
     <BlockEnvironmentProvider value={environment}>
-      <Header onOpenMenu={onOpenMenu} />
+      <Header onOpenMenu={onOpenMenu}>
+        <Title />
+      </Header>
       <KeyboardAvoidingView
         behavior="padding"
         // It measures itself from its parent, which starts below the status bar.
@@ -176,7 +185,7 @@ export function Conversation({
           onLayout={({ nativeEvent }) => {
             follow({ visible: nativeEvent.layout.height }); // The keyboard makes it shorter.
           }}
-          ListEmptyComponent={StartingPoints}
+          ListEmptyComponent={Start}
           ListFooterComponent={
             <View style={styles.footer}>
               <Working
@@ -201,6 +210,7 @@ export function Conversation({
           }
         />
         <Composer
+          chips={chips}
           draft={draft}
           isAnswering={isAnswering}
           onChangeDraft={setDraft}

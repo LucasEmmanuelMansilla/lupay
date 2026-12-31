@@ -12,6 +12,11 @@ const typeOf = {
   bills: 'bill_list',
   account: 'account_data',
   limits: 'limits',
+  activity: 'activity_list',
+  admin_people: 'admin_user_list',
+  admin_person: 'admin_user',
+  admin_movements: 'admin_movement_list',
+  admin_activity: 'admin_activity',
 } as const;
 
 /** What is being done right now, in words. */

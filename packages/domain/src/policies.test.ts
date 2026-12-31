@@ -117,11 +117,7 @@ describe('planBalanceAdjustment', () => {
       { requested: MAX_BALANCE_ADJUSTMENT.plus(cent).negated() },
       { code: 'ADJUSTMENT_LIMIT_EXCEEDED' },
     ],
-    [
-      'an empty account',
-      { balance: Money.zero },
-      { code: 'INSUFFICIENT_FUNDS', missing: Money.ofMinor(500n) },
-    ],
+    ['an empty account', { balance: Money.zero }, { code: 'ACCOUNT_EMPTY' }],
   ])('rejects %s', (_name, change, error) => {
     expect(planBalanceAdjustment({ ...request, ...change })).toEqual({ ok: false, error });
   });

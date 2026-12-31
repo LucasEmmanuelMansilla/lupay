@@ -1,5 +1,6 @@
 import {
   err,
+  generateIdentifier,
   Intent,
   ok,
   type DomainError,
@@ -8,8 +9,9 @@ import {
   type Result,
   type TransferNote,
 } from '@lupay/domain';
+import type { AdminOperationRequest } from './admin-operation.ts';
 import { planOperation, type OperationRequest, type OperationView } from './operation.ts';
-import type { Actor, Confirmation, Dependencies, Store } from './ports.ts';
+import type { Actor, Confirmation, Dependencies, Identifier, Store } from './ports.ts';
 import { resolveRecipient } from './resolve-recipient.ts';
 
 /** What the agent understood. The destination is an address, which only this server resolves. */
@@ -21,12 +23,41 @@ export type PrepareRequest =
       readonly note: TransferNote;
     }
   | { readonly kind: 'bill_payment'; readonly billId: string }
-  | { readonly kind: 'alias_change'; readonly alias: string };
+  | { readonly kind: 'alias_change'; readonly alias: string }
+  | Exclude<AdminOperationRequest, { readonly kind: 'identifier_change' }>
+  | {
+      readonly kind: 'identifier_change';
+      readonly targetUserId: string;
+      readonly reason: string;
+      /** Null to generate one of that kind. */
+      readonly identifier: string | null;
+      readonly identifierKind: Identifier['kind'];
+    };
 
 export type PreparedIntent = Confirmation & {
   readonly expiresAt: Instant;
   readonly view: OperationView;
 };
+
+const GENERATION_ATTEMPTS = 5;
+
+async function generateFree(
+  { randomDigits }: Dependencies,
+  store: Store,
+  kind: Identifier['kind'],
+): Promise<Result<string, DomainError>> {
+  for (let attempt = 0; attempt < GENERATION_ATTEMPTS; attempt += 1) {
+    const generated = generateIdentifier(kind, randomDigits);
+    if (!generated.ok) {
+      return generated;
+    }
+    const { value } = generated.value;
+    if (!(await store.accounts.findByIdentifier(value))) {
+      return ok(value);
+    }
+  }
+  return err({ code: 'IDENTIFIER_TAKEN' });
+}
 
 async function resolve(
   deps: Dependencies,
@@ -34,6 +65,16 @@ async function resolve(
   actor: Actor,
   request: PrepareRequest,
 ): Promise<Result<OperationRequest, DomainError>> {
+  if (request.kind === 'identifier_change') {
+    const { kind, targetUserId, reason, identifierKind } = request;
+    const identifier =
+      request.identifier === null
+        ? await generateFree(deps, store, identifierKind)
+        : ok(request.identifier);
+    return identifier.ok
+      ? ok({ kind, targetUserId, reason, identifier: identifier.value })
+      : identifier;
+  }
   if (request.kind !== 'transfer') {
     return ok(request);
   }
@@ -67,16 +108,12 @@ export const prepareIntent =
       if ((await store.conversations.ownerOf(conversationId)) !== actor.userId) {
         return err({ code: 'CONVERSATION_NOT_FOUND' });
       }
-      const own = await store.accounts.ofUser(actor.userId);
-      if (!own) {
-        return err({ code: 'ACCOUNT_NOT_FOUND' });
-      }
       const resolved = await resolve(deps, store, actor, request);
       if (!resolved.ok) {
         return resolved;
       }
       const at = deps.now();
-      const plan = await planOperation({ store, userId: actor.userId, own, at }, resolved.value);
+      const plan = await planOperation({ store, userId: actor.userId, at }, resolved.value);
       if (!plan.ok) {
         return plan;
       }

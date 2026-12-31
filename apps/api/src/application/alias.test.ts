@@ -71,7 +71,7 @@ describe('changeAlias', () => {
               ...store,
               aliases: { ...store.aliases, ...(part === 'aliases' && { replace: fail }) },
               outbox: { ...store.outbox, ...(part === 'outbox' && { append: fail }) },
-              audit: part === 'audit' ? { append: fail } : store.audit,
+              audit: { ...store.audit, ...(part === 'audit' && { append: fail }) },
             }),
           ),
       });
@@ -202,7 +202,7 @@ it('repeats the whole event after a failure, without notifying twice', async () 
           }),
         ),
     },
-    { notify, reportFailure },
+    { describeNews: (news) => news, notify, reportFailure },
   );
 
   expect(await flaky()).toBe(true);

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { unwrap } from './test-support.ts';
-import { TransferNote } from './transfer-note.ts';
+import { parseReason, TransferNote } from './transfer-note.ts';
 
 it.each([
   ['', ''],
@@ -19,4 +19,10 @@ it.each([
   ['tag characters', 'hola\u{E0041}'],
 ])('rejects %s', (_case, text) => {
   expect(TransferNote.parse(text)).toEqual({ ok: false, error: { code: 'INVALID_NOTE' } });
+});
+
+it('a reason is a note that cannot be empty', () => {
+  expect(unwrap(parseReason('  Pago duplicado '))).toBe('Pago duplicado');
+  expect(parseReason(' ')).toEqual({ ok: false, error: { code: 'REASON_REQUIRED' } });
+  expect(parseReason('hola\nchau')).toEqual({ ok: false, error: { code: 'INVALID_NOTE' } });
 });

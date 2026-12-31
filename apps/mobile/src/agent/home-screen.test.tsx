@@ -118,12 +118,16 @@ async function write(text: string) {
   await user.press(screen.getByRole('button', { name: 'Enviar mensaje' }));
 }
 
+/** Never repeated, like the ones of the server. */
+let lastId = 100;
+const nextId = () => String((lastId += 1));
+
 const answerOf = (shortcut: Shortcut, type: Parameters<typeof samplesOf>[0]) =>
   json({
     messages: [
-      { id: '1', role: 'user', parts: [{ type: 'text', text: `Pedido ${shortcut}` }] },
+      { id: nextId(), role: 'user', parts: [{ type: 'text', text: `Pedido ${shortcut}` }] },
       {
-        id: '2',
+        id: nextId(),
         role: 'assistant',
         parts: [{ type: 'data-block', id: 'b', data: readyBlock(type) }],
       },
@@ -272,14 +276,112 @@ test('a movement opens over the conversation and goes back to it', async () => {
   expect(await screen.findByText('Movimientos anteriores')).toBeOnTheScreen();
 });
 
-test('signing out from the menu, and what the superuser sees', async () => {
+test('signing out from the menu', async () => {
   const { api } = await open();
   await user.press(await screen.findByRole('button', { name: 'Más opciones' }));
   await user.press(screen.getByRole('button', { name: 'Salir de LuPay' }));
   await waitFor(() => {
     expect(api.session.status()).toBe('signedOut');
   });
-  await screen.unmount();
-  await open({}, [], 'superuser');
-  expect(await screen.findByText('Esta cuenta es de superusuario')).toBeOnTheScreen();
+});
+
+test('the superuser has their own start and shortcuts, and nothing of a wallet', async () => {
+  const { bodiesOf } = await open(
+    { 'POST /v1/shortcuts': () => answerOf('admin_people', 'admin_user_list') },
+    [],
+    'superuser',
+  );
+  expect(await screen.findByText('Administración')).toBeOnTheScreen();
+  expect(screen.queryByText('Saldo disponible')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Facturas' })).not.toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Personas' }));
+  await user.press(await screen.findByRole('button', { name: /^Julieta Ferreyra\./ }));
+  await waitFor(() => {
+    expect(bodiesOf('POST /v1/shortcuts')).toEqual([
+      { conversationId: CONVERSATION, shortcut: 'admin_people' },
+      { conversationId: CONVERSATION, shortcut: 'admin_person', userId: 'user-julieta' },
+    ]);
+  });
+  for (const route of ['balance', 'account', 'bills', 'movements', 'events']) {
+    expect(bodiesOf(`GET /v1/${route}`)).toEqual([]);
+  }
+});
+
+describe('when LuPay changes something of the account', () => {
+  const notice = readyBlock('account_notice');
+  const messageOf = (id: string, blockId: string): ChatMessage => ({
+    id,
+    role: 'assistant',
+    parts: [{ type: 'data-block', id: blockId, data: notice }],
+  });
+
+  /** A connection that stays open, and how to send an event through it. */
+  function connect() {
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+    return {
+      handler: ((_body, { signal }) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(opened) {
+              controller = opened;
+              signal?.addEventListener('abort', () => {
+                opened.error(new DOMException('stopped', 'AbortError'));
+              });
+            },
+          }),
+        )) satisfies Handler,
+      send: async (text: string) => {
+        await waitFor(() => {
+          expect(controller).not.toBeNull();
+        });
+        controller?.enqueue(encoder.encode(text));
+      },
+    };
+  }
+
+  test('the notice and the new data appear by themselves, once', async () => {
+    const events = connect();
+    let messages: ChatMessage[] = [];
+    const { bodiesOf } = await open({
+      'GET /v1/events': events.handler,
+      'GET /v1/conversations/latest': () => json({ conversationId: CONVERSATION, messages }),
+    });
+    await input();
+    const readings = bodiesOf('GET /v1/balance').length;
+    messages = [messageOf('7', 'notice-1')];
+    // Cut in the middle, as the network may do.
+    await events.send('event: balance_adj');
+    await events.send('usted\ndata: {}\n\n');
+    expect(await screen.findByText('LuPay cambió tu alias')).toBeOnTheScreen();
+    await waitFor(() => {
+      expect(bodiesOf('GET /v1/balance').length).toBeGreaterThan(readings);
+    });
+    const asked = bodiesOf('GET /v1/conversations/latest').length;
+    await events.send('event: ping\ndata: {}\n\nevent: ready\ndata: {}\n\n');
+    await waitFor(() => {
+      expect(bodiesOf('GET /v1/conversations/latest')).toHaveLength(asked + 1);
+    });
+    expect(screen.getAllByText('LuPay cambió tu alias')).toHaveLength(1);
+  });
+
+  test('what was already there does not come twice', async () => {
+    const events = connect();
+    const { bodiesOf } = await open({ 'GET /v1/events': events.handler }, [
+      messageOf('7', 'notice-1'),
+    ]);
+    expect(await screen.findByText('LuPay cambió tu alias')).toBeOnTheScreen();
+    await events.send('event: ready\ndata: {}\n\n');
+    await waitFor(() => {
+      expect(bodiesOf('GET /v1/conversations/latest')).toHaveLength(2);
+    });
+    expect(screen.getAllByText('LuPay cambió tu alias')).toHaveLength(1);
+  });
+
+  test('a session that LuPay closed goes back to the sign in screen', async () => {
+    const { api } = await open({ 'GET /v1/events': () => failure(401, 'UNAUTHENTICATED') });
+    await waitFor(() => {
+      expect(api.session.status()).toBe('signedOut');
+    });
+  });
 });

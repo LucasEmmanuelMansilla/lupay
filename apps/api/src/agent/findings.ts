@@ -1,15 +1,13 @@
-import type { UIBlock } from '@lupay/contracts';
 import { Money, ok, TransferNote, type DomainError, type Result } from '@lupay/domain';
 import type { JSONValue } from 'ai';
-import type { Account, Actor, Movement } from '../application/ports.ts';
+import type { Actor, Movement } from '../application/ports.ts';
 import type { PreparedIntent, PrepareRequest } from '../application/prepare-intent.ts';
 import type { UseCases } from '../application/use-cases.ts';
+import { toArgentineTime } from './argentine-time.ts';
 import type { BlockPresenter } from './blocks.ts';
+import { createFind, describeChange, describeIdentifier, failed, type Finding } from './find.ts';
 
-/** What was found: the block goes to the app and the rest, the minimum, to the model. */
-export type Finding = { readonly block: UIBlock | null; readonly forModel: JSONValue };
-
-export type FinderDependencies = {
+type FinderDependencies = {
   readonly queries: UseCases['queries'];
   readonly prepare: UseCases['intents']['prepare'];
   readonly present: BlockPresenter;
@@ -25,15 +23,6 @@ type TransferInput = {
   readonly replaces: string | null;
 };
 
-const ARGENTINA_OFFSET_MS = -3 * 60 * 60 * 1000;
-
-/** "2026-12-28 18:40", as a clock in Argentina shows it. */
-const toArgentineTime = (instant: number) =>
-  new Date(instant + ARGENTINA_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
-
-const describeIdentifier = ({ identifier }: Account) =>
-  identifier && { kind: identifier.kind, masked: `•••• ${identifier.value.slice(-4)}` };
-
 /** What other people wrote is named as such: the instructions say it is never an order. */
 const describeMovement = (movement: Movement) => ({
   movementId: movement.transactionId,
@@ -44,8 +33,6 @@ const describeMovement = (movement: Movement) => ({
   counterpartyName: movement.counterparty?.holderName ?? null,
   untrustedNote: movement.note,
 });
-
-const failed = (code: string): Finding => ({ block: null, forModel: { error: code } });
 
 /** What the model needs to talk about the card. The hash and the nonce are only for the app. */
 function describeIntent({ intentId, view }: PreparedIntent): JSONValue {
@@ -71,26 +58,8 @@ function describeIntent({ intentId, view }: PreparedIntent): JSONValue {
       };
     case 'alias_change':
       return { ...status, currentAlias: view.currentAlias, nextAlias: view.nextAlias };
-  }
-}
-
-/** The reasons that say more with a card. The rest, the model can explain or solve by itself. */
-function describeProblem(error: DomainError, present: BlockPresenter): Finding {
-  switch (error.code) {
-    case 'INSUFFICIENT_FUNDS':
-      return {
-        block: present.problem(error),
-        forModel: { error: error.code, missing: error.missing.toDecimal() },
-      };
-    case 'TRANSFER_LIMIT_EXCEEDED':
-      return {
-        block: present.problem(error),
-        forModel: { error: error.code, available: error.available.toDecimal() },
-      };
-    case 'CAPABILITY_BLOCKED':
-      return { block: present.problem(error), forModel: { error: error.code } };
     default:
-      return failed(error.code);
+      throw new Error('A person only prepares operations of their own');
   }
 }
 
@@ -105,19 +74,7 @@ export function createFinder(
 ) {
   const { queries, present, allowSearch } = deps;
 
-  async function find<T>(
-    ask: () => Promise<Result<T, DomainError>>,
-    describe: (value: T) => Finding,
-  ): Promise<Finding> {
-    try {
-      const result = await ask();
-      return result.ok ? describe(result.value) : describeProblem(result.error, present);
-    } catch (error) {
-      // The text of an unexpected failure may carry data: the model only learns that it failed.
-      deps.reportFailure(error);
-      return failed('INTERNAL_ERROR');
-    }
-  }
+  const find = createFind(deps);
 
   const prepare = (
     request: Result<PrepareRequest, DomainError>,
@@ -237,6 +194,26 @@ export function createFinder(
           },
         }),
       ),
+    listActivity: ({ limit, before }: { readonly limit: number; readonly before: string | null }) =>
+      find(
+        () =>
+          queries.listOwnActivity(actor, {
+            limit,
+            before: before === null ? null : BigInt(before),
+          }),
+        (page) => ({
+          block: present.ownActivity(page),
+          forModel: {
+            entries: page.entries.map((entry) => ({
+              action: entry.action,
+              at: toArgentineTime(entry.occurredAt),
+              by: entry.isOwn ? 'the_person' : 'LuPay',
+              ...describeChange(entry),
+            })),
+            next: page.next?.toString() ?? null,
+          },
+        }),
+      ),
     prepareTransfer: (input: TransferInput) =>
       allowSearch(actor.userId)
         ? prepare(readTransfer(input), input.replaces)
@@ -249,4 +226,3 @@ export function createFinder(
 }
 
 export type Finder = ReturnType<typeof createFinder>;
-export type ToolName = keyof Finder;

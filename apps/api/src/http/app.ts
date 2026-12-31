@@ -122,6 +122,7 @@ const STATUS: ReadonlyMap<string, FailureStatus> = new Map<string, FailureStatus
   ['PASSWORD_INCORRECT', 403],
   ['PIN_INCORRECT', 403],
   ['PIN_NOT_SET', 409],
+  ['SUPERUSER_ONLY', 403],
 ]);
 
 function fail(c: Context, status: FailureStatus, code: string) {
@@ -267,15 +268,6 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
   return routes;
 }
 
-/** The superuser gets their own tools in M6. Until then they have nothing to talk about. */
-const requireWallet: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.get('session').role !== 'user') {
-    return fail(c, 404, 'ACCOUNT_NOT_FOUND');
-  }
-  await next();
-  return undefined;
-};
-
 function addConversationRoutes(routes: Hono<AppEnv>, services: AppServices): void {
   const { assistant, now } = services;
   const perMinute = (max: number) => createRateLimit({ max, windowMs: 60_000, now });
@@ -283,19 +275,19 @@ function addConversationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
   const allowConversation = perMinute(CONVERSATIONS_PER_MINUTE);
   const allowShortcut = perMinute(SHORTCUTS_PER_MINUTE);
 
-  routes.post('/conversations', requireWallet, async (c) => {
+  routes.post('/conversations', async (c) => {
     const session = c.get('session');
     return allowConversation(session.userId)
       ? c.json(await assistant.start(session), 201)
       : fail(c, 429, 'TOO_MANY_REQUESTS');
   });
 
-  routes.get('/conversations/latest', requireWallet, async (c) => {
+  routes.get('/conversations/latest', async (c) => {
     const result = await assistant.latest(c.get('session'));
     return result.ok ? c.json(result.value) : failWith(c, result.error);
   });
 
-  routes.post('/chat', requireWallet, async (c) => {
+  routes.post('/chat', async (c) => {
     const session = c.get('session');
     if (!allowMessage(session.userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
@@ -308,7 +300,7 @@ function addConversationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
     return result.ok ? result.value : failWith(c, result.error);
   });
 
-  routes.post('/shortcuts', requireWallet, async (c) => {
+  routes.post('/shortcuts', async (c) => {
     const session = c.get('session');
     if (!allowShortcut(session.userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
@@ -337,14 +329,14 @@ function addConfirmationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
   });
   const allowPin = createRateLimit({ max: PIN_REQUESTS_PER_MINUTE, windowMs: 60_000, now });
 
-  routes.get('/conversations/:id/intents', requireWallet, async (c) => {
+  routes.get('/conversations/:id/intents', async (c) => {
     const result = await listIntents(c.get('actor'), { conversationId: c.req.param('id') });
     return result.ok
       ? c.json({ intents: presentIntents(result.value) } satisfies IntentsResponse)
       : failWith(c, result.error);
   });
 
-  routes.post('/intents/:id/confirm', requireWallet, async (c) => {
+  routes.post('/intents/:id/confirm', async (c) => {
     if (!allowConfirmation(c.get('session').userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
     }
@@ -357,12 +349,12 @@ function addConfirmationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
     return result.ok ? c.json(result.value) : failWith(c, result.error);
   });
 
-  routes.post('/intents/:id/cancel', requireWallet, async (c) => {
+  routes.post('/intents/:id/cancel', async (c) => {
     const result = await confirmations.cancel(c.get('actor'), { intentId: c.req.param('id') });
     return result.ok ? c.body(null, 204) : failWith(c, result.error);
   });
 
-  routes.put('/pin', requireWallet, async (c) => {
+  routes.put('/pin', async (c) => {
     if (!allowPin(c.get('session').userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
     }
@@ -374,7 +366,7 @@ function addConfirmationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
     return result.ok ? c.body(null, 204) : failWith(c, result.error);
   });
 
-  routes.post('/devices', requireWallet, async (c) => {
+  routes.post('/devices', async (c) => {
     if (!allowPin(c.get('session').userId)) {
       return fail(c, 429, 'TOO_MANY_REQUESTS');
     }

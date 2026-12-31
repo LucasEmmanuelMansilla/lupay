@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { Cbu, Cvu, parseAccountIdentifier } from './account-identifier.ts';
+import { Cbu, Cvu, generateIdentifier, parseAccountIdentifier } from './account-identifier.ts';
 import { unwrap } from './test-support.ts';
 
 const digits = (length: number) =>
@@ -52,6 +52,12 @@ describe('CVU and CBU', () => {
       ),
       { numRuns: 2000 },
     );
+  });
+
+  it('generates a valid one of the kind that was asked for, with fictional codes', () => {
+    const digitsOf = (length: number) => '42'.padStart(length, '0');
+    expect(unwrap(generateIdentifier('cvu', digitsOf)).value).toBe('0009999000000000000420');
+    expect(unwrap(generateIdentifier('cbu', digitsOf)).value).toBe('9990001800000000000420');
   });
 
   it('does not accept one kind as the other', () => {
