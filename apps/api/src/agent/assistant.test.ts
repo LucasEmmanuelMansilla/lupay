@@ -679,6 +679,29 @@ describe('when something goes wrong', () => {
     expect((await post(client, '/v1/chat', { conversationId, text: 'hola' })).status).toBe(200);
   });
 
+  it('an answer ends at the step that spends what was left', async () => {
+    const ana = await wallet.createPerson();
+    const { ask, history } = await converse(ana);
+    await wallet.db.insert(agentUsage).values({
+      userId: ana.userId,
+      turns: 1,
+      inputTokens: 0n,
+      cachedInputTokens: 0n,
+      outputTokens: 0n,
+      usedOn: new Date(wallet.clock.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      costMicros: 48n * COST_MICROS,
+    });
+    script = Array.from({ length: 8 }, () => use('getBalance'));
+    await (await ask('¿cuánto tengo?')).text();
+    expect(prompts).toHaveLength(2);
+    expect(blocksOf((await history()).at(-1)).map(({ type }) => type)).toEqual([
+      'balance',
+      'balance',
+      'error_notice',
+    ]);
+    expect((await ask('¿y ahora?')).status).toBe(429);
+  });
+
   it('a conversation that grew too much asks to start another one', async () => {
     const { ask, tap, conversationId } = await converse(await wallet.createPerson());
     const model = JSON.stringify([{ role: 'assistant', content: 'x'.repeat(200_000) }]);

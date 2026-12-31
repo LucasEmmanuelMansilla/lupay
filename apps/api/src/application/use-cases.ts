@@ -20,7 +20,7 @@ import {
 } from './conversations.ts';
 import { listIntents } from './list-intents.ts';
 import { payBill } from './pay-bill.ts';
-import type { Dependencies } from './ports.ts';
+import type { Actor, Dependencies } from './ports.ts';
 import { prepareIntent } from './prepare-intent.ts';
 import { resolveRecipient } from './resolve-recipient.ts';
 import { searchRecipients } from './search-recipients.ts';
@@ -78,6 +78,7 @@ export type UseCases = ReturnType<typeof createUseCases>;
 export function createConfirmations(deps: Dependencies, ports: ConfirmationPorts) {
   return {
     cancel: cancelIntent(deps, ports),
+    challengeDevice: (actor: Actor) => ports.phones.challengeFor(actor.userId),
     confirm: confirmIntent(deps, ports),
     hasPin: hasPin(deps),
     registerDevice: registerDevice(deps, ports),

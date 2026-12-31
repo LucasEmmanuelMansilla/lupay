@@ -15,6 +15,7 @@ import { createAuth, type AuthConfig } from './infrastructure/auth.ts';
 import type { Database } from './infrastructure/database.ts';
 import type { Env } from './infrastructure/env.ts';
 import { createEventHub } from './infrastructure/event-hub.ts';
+import { createPhoneTrust, type PhoneTrustConfig } from './infrastructure/phone-trust.ts';
 import { createScriptedModel } from './infrastructure/scripted-model.ts';
 import { createSecurity, fingerprint } from './infrastructure/security.ts';
 import { createStore, createUnitOfWork } from './infrastructure/store.ts';
@@ -70,6 +71,7 @@ export function compose(options: {
   readonly db: Database;
   readonly auth: AuthConfig;
   readonly agent: AgentConfig;
+  readonly phones: PhoneTrustConfig;
   readonly logger: Logger;
   readonly clientAddress: AppServices['clientAddress'];
   readonly now?: Dependencies['now'];
@@ -83,6 +85,14 @@ export function compose(options: {
   const present = createBlockPresenter(deps);
   const confirmations = createConfirmations(deps, {
     security: createSecurity({ db, guard, secret: options.auth.secret }),
+    phones: createPhoneTrust({
+      ...options.phones,
+      secret: options.auth.secret,
+      now: deps.now,
+      report: (reason) => {
+        logger.warn({ reason }, 'phone not trusted');
+      },
+    }),
     describeOutcome: (outcome) => outcomeMessage(outcome, present),
   });
   const hub = createEventHub();

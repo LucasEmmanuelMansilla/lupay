@@ -6,6 +6,7 @@ import { connect, migrate, type Connection } from './infrastructure/database.ts'
 import { createLogger } from './infrastructure/logger.ts';
 import { accounts, bills, restrictions } from './infrastructure/schema.ts';
 import { createUser, fund, openAccount } from './seed/open-account.ts';
+import { createPhoneFactory } from './test-phone.ts';
 
 export const TEST_PASSWORD = 'not-a-real-password';
 export const SERVER_URL = process.env['LUPAY_TEST_DATABASE_URL'];
@@ -46,6 +47,7 @@ export async function createTestWallet(
   const clock = createTestClock(Date.now());
   const deps = createDependencies(db, clock.now);
   const logs: string[] = [];
+  const phones = createPhoneFactory();
   let address = '192.0.2.1';
   const server = compose({
     db,
@@ -55,6 +57,7 @@ export async function createTestWallet(
       sessionIdleMinutes: options.sessionIdleMinutes ?? 60,
     },
     agent: options.agent ?? { model: null, budget: { personMicros: 0n, everyoneMicros: 0n } },
+    phones: phones.trust,
     logger: createLogger({ write: (line) => logs.push(line) }),
     clientAddress: () => address,
     now: clock.now,
@@ -184,6 +187,7 @@ export async function createTestWallet(
     clock,
     deps,
     logs,
+    phones,
     createPerson,
     createBill,
     restrict,

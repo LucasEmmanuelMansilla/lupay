@@ -45,6 +45,8 @@ type TurnOptions = {
   readonly write: (chunk: ChatChunk) => void;
   /** The person stopped the answer or left. */
   readonly signal: AbortSignal;
+  /** What this answer may still cost. It ends at the first step that reaches it. */
+  readonly remainingMicros: bigint;
   readonly reportFailure: (error: unknown) => void;
 };
 
@@ -56,31 +58,33 @@ const NOTICES: Readonly<Partial<Record<Ending, string>>> = {
 
 function createMeter({ costMicros }: AgentModel, instructions: string) {
   const total = { inputTokens: 0n, cachedInputTokens: 0n, outputTokens: 0n, costMicros: 0n };
-  const add = (input: number, cached: number, written: number, output: number) => {
-    const usage = {
-      inputTokens: BigInt(input),
-      cachedInputTokens: BigInt(cached),
-      outputTokens: BigInt(output),
-    };
+  const toUsage = ({ inputTokens, inputTokenDetails, outputTokens }: LanguageModelUsage) => ({
+    inputTokens: BigInt(inputTokens ?? 0),
+    cachedInputTokens: BigInt(inputTokenDetails.cacheReadTokens ?? 0),
+    cacheWriteTokens: BigInt(inputTokenDetails.cacheWriteTokens ?? 0),
+    outputTokens: BigInt(outputTokens ?? 0),
+  });
+  const add = (usage: ReturnType<typeof toUsage>) => {
     total.inputTokens += usage.inputTokens;
     total.cachedInputTokens += usage.cachedInputTokens;
     total.outputTokens += usage.outputTokens;
-    total.costMicros += costMicros({ ...usage, cacheWriteTokens: BigInt(written) });
+    total.costMicros += costMicros(usage);
   };
   return {
     total,
-    step: ({ inputTokens, inputTokenDetails, outputTokens }: LanguageModelUsage) => {
-      add(
-        inputTokens ?? 0,
-        inputTokenDetails.cacheReadTokens ?? 0,
-        inputTokenDetails.cacheWriteTokens ?? 0,
-        outputTokens ?? 0,
-      );
+    costOf: (usage: LanguageModelUsage) => costMicros(toUsage(usage)),
+    step: (usage: LanguageModelUsage) => {
+      add(toUsage(usage));
     },
     /** A step that was cut is charged as well, but nobody says how much: this is an estimate. */
     unfinishedStep: (messages: readonly ModelMessage[]) => {
       const size = instructions.length + JSON.stringify(messages).length;
-      add(Math.ceil(size / CHARACTERS_PER_TOKEN), 0, 0, UNFINISHED_OUTPUT_TOKENS);
+      add({
+        inputTokens: BigInt(Math.ceil(size / CHARACTERS_PER_TOKEN)),
+        cachedInputTokens: 0n,
+        cacheWriteTokens: 0n,
+        outputTokens: BigInt(UNFINISHED_OUTPUT_TOKENS),
+      });
     },
   };
 }
@@ -140,6 +144,7 @@ async function runLoop(
   let isRejectedOutput = false;
   let isStepOpen = false;
   let steps = 0;
+  const costBefore = meter.total.costMicros; // Of the answer that was thrown away, if there was one.
   const agent = new ToolLoopAgent({
     model: agentModel.model,
     instructions: {
@@ -150,7 +155,12 @@ async function runLoop(
     // Only this server writes system messages: the history never comes from the app (INV-8).
     allowSystemInMessages: true,
     tools,
-    stopWhen: isStepCount(MAX_STEPS),
+    stopWhen: [
+      isStepCount(MAX_STEPS),
+      ({ steps: done }) =>
+        done.reduce((sum, { usage }) => sum + meter.costOf(usage), costBefore) >=
+        options.remainingMicros,
+    ],
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     providerOptions: agentModel.options,
     onStepEnd: ({ response }) => {

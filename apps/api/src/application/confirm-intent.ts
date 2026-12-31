@@ -10,6 +10,7 @@ import type {
   Actor,
   Confirmation,
   Dependencies,
+  PhoneTrust,
   Security,
   Store,
   StoredIntent,
@@ -31,6 +32,7 @@ export type Outcome = { readonly intentId: string } & (
 
 export type ConfirmationPorts = {
   readonly security: Security;
+  readonly phones: PhoneTrust;
   /** What is saved in the conversation. Its form belongs to whoever shows it. */
   readonly describeOutcome: (outcome: Outcome) => unknown;
 };

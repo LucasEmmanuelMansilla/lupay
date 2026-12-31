@@ -209,6 +209,19 @@ export type Security = {
   isSignedBy(deviceId: string, confirmation: Confirmation, signature: string): boolean;
 };
 
+/** What the chip of a phone says about it and about the app that asks. */
+export type PhoneAttestation = {
+  readonly challenge: string;
+  readonly certificates: readonly string[];
+};
+
+export type PhoneTrust = {
+  /** What the next attestation of this person has to include. */
+  challengeFor(userId: string): string;
+  /** Whether it is our app on a phone with its original system. */
+  isGenuine(userId: string, attestation: PhoneAttestation | null): Promise<boolean>;
+};
+
 export type DomainEvent = {
   readonly id: bigint;
   readonly type:

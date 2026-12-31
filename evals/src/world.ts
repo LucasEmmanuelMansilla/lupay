@@ -108,6 +108,7 @@ export async function createWorld(agent: AgentConfig) {
     db,
     auth: { secret: randomUUID(), baseUrl: BASE_URL, sessionIdleMinutes: 24 * 60 },
     agent,
+    phones: { appCertificate: '', roots: [], isRevoked: () => Promise.resolve(true) },
     logger: createLogger({
       write: (line) => {
         if (line.includes('"level":50')) {

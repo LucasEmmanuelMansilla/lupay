@@ -58,6 +58,7 @@ function chooseAgent() {
     LUPAY_DATABASE_URL: 'pglite:unused',
     LUPAY_AUTH_SECRET: 'x'.repeat(32),
     LUPAY_SESSION_IDLE_MINUTES: '60',
+    LUPAY_ANDROID_CERTIFICATE_SHA256: '00'.repeat(32),
     LUPAY_AGENT_PERSON_DAILY_USD: '1000',
     LUPAY_AGENT_TOTAL_DAILY_USD: '1000',
     LUPAY_AGENT_MODEL: options.model ?? process.env['LUPAY_AGENT_MODEL'],

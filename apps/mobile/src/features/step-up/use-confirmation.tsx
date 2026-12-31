@@ -1,10 +1,12 @@
 import {
   confirmIntentResponseSchema,
+  deviceChallengeResponseSchema,
   registerDeviceResponseSchema,
   type BlockOf,
   type ChatMessage,
   type ConfirmationProof,
   type IntentStatus,
+  type PhoneAttestation,
 } from '@lupay/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
@@ -13,6 +15,7 @@ import { useApi } from '../../api/api-context';
 import { createQueries } from '../../api/queries';
 import { commandOf } from '../../blocks/operation';
 import { deviceKey } from './device-key';
+import { phoneAttestation } from './phone-attestation';
 import { NewPinSheet, PinSheet } from './pin-sheets';
 
 type Intent = BlockOf<'intent_confirmation'>['data'];
@@ -45,6 +48,8 @@ export function useConfirmation({
   const [step, setStep] = useState<Step | null>(null);
   /** How each one ended, as the server answered. The list of the server arrives a moment later. */
   const [endings, setEndings] = useState<ReadonlyMap<string, IntentStatus>>(new Map());
+  /** The server did not trust this phone or this app: it does not offer the fingerprint again. */
+  const [isDistrusted, setIsDistrusted] = useState(false);
   const isWorking = useRef(false);
 
   const end = (intentId: string, status: IntentStatus) => {
@@ -85,11 +90,36 @@ export function useConfirmation({
     }
   }
 
-  async function proveWithPhone(intent: Intent, pin: string): Promise<ConfirmationProof | null> {
+  async function register(pin: string, attestation: PhoneAttestation | null) {
+    try {
+      return await api.post('/v1/devices', { pin, attestation }, registerDeviceResponseSchema);
+    } catch (error) {
+      if (codeOf(error) !== 'DEVICE_NOT_TRUSTED') {
+        throw error;
+      }
+      return null;
+    }
+  }
+
+  /** The PIN goes with it, because it is always enough to do what the person asked for. */
+  async function proveWithPhone(
+    intent: Intent,
+    pin: string,
+  ): Promise<ConfirmationProof | 'distrusted' | null> {
     if (!me) {
       return null;
     }
-    const credentials = await api.post('/v1/devices', { pin }, registerDeviceResponseSchema);
+    const { challenge } = await api.post(
+      '/v1/devices/challenge',
+      {},
+      deviceChallengeResponseSchema,
+    );
+    const attestation = await phoneAttestation.create(challenge);
+    const credentials = await register(pin, attestation);
+    if (!credentials) {
+      setIsDistrusted(true);
+      return 'distrusted';
+    }
     return deviceKey.saveAndSign(me.userId, credentials, intent);
   }
 
@@ -100,7 +130,12 @@ export function useConfirmation({
   ): Promise<string | null> {
     try {
       const proof = usesBiometrics ? await proveWithPhone(intent, pin) : null;
-      await send(intent, proof ?? { method: 'pin', pin });
+      if (proof === 'distrusted') {
+        await send(intent, { method: 'pin', pin });
+        onTrouble('DEVICE_NOT_TRUSTED');
+      } else {
+        await send(intent, proof ?? { method: 'pin', pin });
+      }
       return null;
     } catch (error) {
       const code = codeOf(error);
@@ -151,7 +186,9 @@ export function useConfirmation({
       step?.asks === 'pin' ? (
         <PinSheet
           command={commandOf(step.intent.operation)}
-          offersBiometrics={deviceKey.isAvailable()}
+          offersBiometrics={
+            !isDistrusted && phoneAttestation.isAvailable() && deviceKey.isAvailable()
+          }
           onSubmit={(pin, usesBiometrics) => submitPin(step.intent, pin, usesBiometrics)}
           onForgotten={() => {
             setStep({ asks: 'new_pin', intent: step.intent });

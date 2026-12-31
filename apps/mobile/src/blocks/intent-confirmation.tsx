@@ -1,5 +1,6 @@
 import type { BlockOf } from '@lupay/contracts';
 import { StyleSheet, View } from 'react-native';
+import { WindowGuard } from '../features/phone-guard/window-guard';
 import { Card } from '../ui/card';
 import { Button } from '../ui/command';
 import { formatCountdown } from '../ui/format';
@@ -49,6 +50,7 @@ export function IntentConfirmation({ block }: { readonly block: BlockOf<'intent_
   }
   return (
     <Card>
+      <WindowGuard />
       <OperationSummary operation={operation} stage="before" />
       <OperationDetails operation={operation} now={now} isPending />
       <View style={styles.commands}>

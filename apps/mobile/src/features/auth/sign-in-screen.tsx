@@ -11,6 +11,7 @@ import { Text } from '../../ui/text';
 import { TextField } from '../../ui/text-field';
 import { useTheme } from '../../ui/theme/theme';
 import { radius, size, space } from '../../ui/theme/tokens';
+import { WindowGuard } from '../phone-guard/window-guard';
 
 type Problem = { readonly title: string; readonly help: string };
 
@@ -86,6 +87,7 @@ export function SignInScreen() {
           </Text>
         </View>
         <Card>
+          <WindowGuard />
           <TextField
             name="Correo"
             value={email}

@@ -227,6 +227,13 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
     { title: 'Esa no es tu contraseña', help: 'Es la que usás para ingresar a LuPay.' },
   ],
   ['TOO_MANY_ATTEMPTS', { title: 'Fueron muchos intentos', help: 'Esperá unos minutos.' }],
+  [
+    'DEVICE_NOT_TRUSTED',
+    {
+      title: 'No pudimos activar tu huella o tu rostro',
+      help: 'No pudimos comprobar que esta app y este teléfono sean originales. Seguí confirmando con tu PIN.',
+    },
+  ],
   ['ACCOUNT_IS_OWN', { title: 'Esa cuenta es tuya', help: 'Elegí otra cuenta.' }],
   [
     'AGENT_UNAVAILABLE',

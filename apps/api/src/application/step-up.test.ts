@@ -23,8 +23,9 @@ it('a PIN replaced while it was being checked no longer registers a phone', asyn
       },
       secretOf: () => 'secret',
     },
+    phones: { isGenuine: () => Promise.resolve(true) },
   });
-  expect(await register(actor, { pin: '274951' })).toEqual({
+  expect(await register(actor, { pin: '274951', attestation: null })).toEqual({
     ok: false,
     error: { code: 'PIN_INCORRECT' },
   });
