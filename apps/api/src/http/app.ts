@@ -13,6 +13,7 @@ import {
   type ConfirmIntentRequest,
   type ConfirmIntentResponse,
   type ConversationResponse,
+  type DeviceChallengeResponse,
   type ErrorResponse,
   type HealthResponse,
   type IntentsResponse,
@@ -83,7 +84,13 @@ export type AppServices = {
   };
   /** Shared with the agent: both ways of looking up an address count together. */
   readonly allowSearch: (userId: string) => boolean;
-  readonly subscribe: (userId: string, listener: (event: ServerEvent) => void) => () => void;
+  readonly subscribe: (
+    userId: string,
+    listener: {
+      readonly receive: (event: ServerEvent) => void;
+      readonly replaced: () => void;
+    },
+  ) => () => void;
   readonly clientAddress: (context: Context) => string;
   readonly log: {
     request(entry: {
@@ -99,6 +106,8 @@ export type AppServices = {
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** Far more than the app needs. It is a ceiling over the ones that each route has. */
+const REQUESTS_PER_MINUTE = 240;
 const MESSAGES_PER_MINUTE = 15;
 const CONVERSATIONS_PER_MINUTE = 5;
 const SHORTCUTS_PER_MINUTE = 60;
@@ -115,6 +124,7 @@ const STATUS: ReadonlyMap<string, FailureStatus> = new Map<string, FailureStatus
   ['CONVERSATION_FULL', 409],
   // Not 401: the session is fine, and the app would close it.
   ['DEVICE_NOT_RECOGNIZED', 403],
+  ['DEVICE_NOT_TRUSTED', 403],
   ['INTENT_CONTENT_MISMATCH', 409],
   ['INTENT_EXPIRED', 409],
   ['INTENT_NOT_PENDING', 409],
@@ -168,7 +178,19 @@ function requireSession({ auth }: AppServices): MiddlewareHandler<AppEnv> {
 function walletRoutes(services: AppServices): Hono<AppEnv> {
   const { queries } = services;
   const routes = new Hono<AppEnv>();
+  const allowRequest = createRateLimit({
+    max: REQUESTS_PER_MINUTE,
+    windowMs: 60_000,
+    now: services.now,
+  });
   routes.use(requireSession(services));
+  routes.use(async (c, next) => {
+    if (!allowRequest(c.get('session').userId)) {
+      return fail(c, 429, 'TOO_MANY_REQUESTS');
+    }
+    await next();
+    return undefined;
+  });
 
   routes.get('/me', async (c) => {
     const { userId, role } = c.get('session');
@@ -246,14 +268,19 @@ function walletRoutes(services: AppServices): Hono<AppEnv> {
   routes.get('/events', (c) => {
     const session = c.get('session');
     return streamSSE(c, async (stream) => {
-      const unsubscribe = services.subscribe(session.userId, (event) => {
-        void stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
+      const unsubscribe = services.subscribe(session.userId, {
+        receive: (event) => {
+          void stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
+        },
+        replaced: () => {
+          void stream.close();
+        },
       });
       stream.onAbort(unsubscribe);
       try {
         await stream.writeSSE({ event: 'ready', data: '{}' });
         // Checking does not renew the session: an open connection is not use.
-        while (!stream.aborted && (await services.auth.isActive(session.id))) {
+        while (!stream.aborted && !stream.closed && (await services.auth.isActive(session.id))) {
           await stream.sleep(services.heartbeatMs);
           await stream.writeSSE({ event: 'ping', data: '{}' });
         }
@@ -364,6 +391,11 @@ function addConfirmationRoutes(routes: Hono<AppEnv>, services: AppServices): voi
     }
     const result = await confirmations.setPin(c.get('actor'), body.data);
     return result.ok ? c.body(null, 204) : failWith(c, result.error);
+  });
+
+  routes.post('/devices/challenge', (c) => {
+    const challenge = confirmations.challengeDevice(c.get('actor'));
+    return c.json({ challenge } satisfies DeviceChallengeResponse);
   });
 
   routes.post('/devices', async (c) => {

@@ -10,6 +10,7 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createApi } from '../api/api';
 import { ApiProvider } from '../api/api-context';
@@ -46,10 +47,22 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: (key: string) => Promise.resolve(void mockPhone.saved.delete(key)),
 }));
 
+/** The chip of the phone. Without challenge, it cannot vouch for anything. */
+const mockChip = { challenge: '', isBroken: false };
+jest.mock('@expo/app-integrity', () => ({
+  generateHardwareAttestedKeyAsync: (_alias: string, challenge: string) => {
+    mockChip.challenge = challenge;
+    return mockChip.isBroken ? Promise.reject(new Error('No keystore')) : Promise.resolve();
+  },
+  getAttestationCertificateChainAsync: () =>
+    Promise.resolve([btoa(`phone:${mockChip.challenge}`), btoa('maker')]),
+}));
+
 const CONVERSATION = '6b1f6f5e-3a55-4c7e-9f0a-2f4a4c2f9d10';
 const DEVICE = '1c9d6a54-7e0b-4a7e-8f51-3b1d2f6a9c33';
 const SECRET = 'ab'.repeat(32);
 const PIN = '274951';
+const CHALLENGE = '1790000000000.abc';
 const INTENT = { intentId: 'intent-1', contentHash: 'c'.repeat(64), nonce: DEVICE };
 const CONFIRM = 'POST /v1/intents/intent-1/confirm';
 const user = userEvent.setup();
@@ -105,6 +118,7 @@ async function open(overrides: Record<string, Handler> = {}, hasPin = true) {
       return nothing();
     },
     'PUT /v1/pin': nothing,
+    'POST /v1/devices/challenge': () => json({ challenge: CHALLENGE }),
     'POST /v1/devices': () => json({ deviceId: DEVICE, secret: SECRET }, 201),
     ...overrides,
   };
@@ -176,6 +190,11 @@ beforeEach(() => {
   mockPhone.hasBiometrics = true;
   mockPhone.isCancelled = false;
   mockPhone.prompts = 0;
+  mockChip.isBroken = false;
+  jest.replaceProperty(Platform, 'OS', 'android');
+});
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 // The first render compiles React Native when there is no cache: it must not count as a test.
@@ -247,9 +266,48 @@ test('activates the fingerprint while confirming', async () => {
   await write('PIN', PIN);
   await press('Confirmar y activar huella o rostro');
   expect(await screen.findByText('Envío realizado')).toBeOnTheScreen();
-  expect(bodiesOf('POST /v1/devices')).toEqual([{ pin: PIN }]);
+  expect(bodiesOf('POST /v1/devices')).toEqual([
+    {
+      pin: PIN,
+      attestation: {
+        challenge: CHALLENGE,
+        certificates: [btoa(`phone:${CHALLENGE}`), btoa('maker')],
+      },
+    },
+  ]);
   expect(bodiesOf(CONFIRM)).toEqual([signed]);
   expect(mockPhone.saved.get('lupay.device')).toBe(`${DEVICE} ana`);
+});
+
+test('a phone that the server does not trust confirms with the PIN, and says so', async () => {
+  mockChip.isBroken = true;
+  const { bodiesOf } = await open({
+    'POST /v1/devices': () => failure(403, 'DEVICE_NOT_TRUSTED'),
+  });
+  await pressCommand();
+  await write('PIN', PIN);
+  await press('Confirmar y activar huella o rostro');
+  expect(await screen.findByText('Envío realizado')).toBeOnTheScreen();
+  expect(screen.getByText('No pudimos activar tu huella o tu rostro')).toBeOnTheScreen();
+  expect(bodiesOf('POST /v1/devices')).toEqual([{ pin: PIN, attestation: null }]);
+  expect(bodiesOf(CONFIRM)).toEqual([withPin]);
+  expect(mockPhone.saved.size).toBe(0);
+});
+
+test('when the operation fails, that is what it says, and it does not offer the phone again', async () => {
+  await open({
+    'POST /v1/devices': () => failure(403, 'DEVICE_NOT_TRUSTED'),
+    [CONFIRM]: () => failure(409, 'INTENT_SUPERSEDED'),
+  });
+  await pressCommand();
+  await write('PIN', PIN);
+  await press('Confirmar y activar huella o rostro');
+  expect(await screen.findByText('Cambió algún dato de la operación')).toBeOnTheScreen();
+  await pressCommand();
+  expect(await screen.findByLabelText('PIN')).toBeOnTheScreen();
+  expect(
+    screen.queryByRole('button', { name: 'Confirmar y activar huella o rostro' }),
+  ).not.toBeOnTheScreen();
 });
 
 test('explains a wrong PIN and lets the person try again', async () => {

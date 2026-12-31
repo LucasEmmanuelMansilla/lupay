@@ -8,6 +8,7 @@ const validEnv = {
   LUPAY_DATABASE_URL: 'pglite:.pglite',
   LUPAY_AUTH_SECRET: 'x'.repeat(32),
   LUPAY_SESSION_IDLE_MINUTES: '43200',
+  LUPAY_ANDROID_CERTIFICATE_SHA256: Array.from({ length: 32 }, () => 'AB').join(':'),
   LUPAY_AGENT_MODEL: 'off',
   LUPAY_AGENT_PERSON_DAILY_USD: '0.5',
   LUPAY_AGENT_TOTAL_DAILY_USD: '20',
@@ -21,6 +22,7 @@ describe('parseEnv', () => {
         ...validEnv,
         LUPAY_API_PORT: 3000,
         LUPAY_SESSION_IDLE_MINUTES: 43_200,
+        LUPAY_ANDROID_CERTIFICATE_SHA256: 'ab'.repeat(32),
         LUPAY_AGENT_PERSON_DAILY_USD: 500_000n,
         LUPAY_AGENT_TOTAL_DAILY_USD: 20_000_000n,
       },
@@ -44,6 +46,9 @@ describe('parseEnv', () => {
   it.each([
     ['LUPAY_API_HOST', ' '],
     ['LUPAY_API_URL', 'ftp://localhost'],
+    ['LUPAY_API_URL', 'http://api.lupay.test'],
+    ['LUPAY_API_URL', 'http://localhost.lupay.test'],
+    ['LUPAY_ANDROID_CERTIFICATE_SHA256', 'ab'.repeat(31)],
     ['LUPAY_DATABASE_URL', 'mysql://localhost/lupay'],
     ['LUPAY_DATABASE_URL', 'pglite:'],
     ['LUPAY_DATABASE_URL', 'pglite:.pglitepostgres://user:secret@localhost/lupay'],
@@ -54,6 +59,10 @@ describe('parseEnv', () => {
     ['LUPAY_AGENT_TOTAL_DAILY_USD', '1.005'],
   ])('rejects %s=%j', (name, value) => {
     expect(parseEnv({ ...validEnv, [name]: value })).toEqual({ ok: false, error: [name] });
+  });
+
+  it('accepts an address outside this machine only with TLS', () => {
+    expect(parseEnv({ ...validEnv, LUPAY_API_URL: 'https://api.lupay.test' }).ok).toBe(true);
   });
 
   it.each([undefined, '', ' '])('asks for the key when the model needs one: %j', (key) => {

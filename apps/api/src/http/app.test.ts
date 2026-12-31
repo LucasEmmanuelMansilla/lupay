@@ -69,6 +69,7 @@ describe('access', () => {
     'POST /v1/chat',
     'POST /v1/conversations',
     'POST /v1/devices',
+    'POST /v1/devices/challenge',
     'POST /v1/intents/:id/cancel',
     'POST /v1/intents/:id/confirm',
     'POST /v1/recipients/resolve',
@@ -150,6 +151,21 @@ describe('access', () => {
     const received = await response.text();
     expect(received).toContain('beto.privado');
     expect(received).not.toContain('ana.privada');
+  });
+
+  it('a person has a limit of requests and of open connections', async () => {
+    const [ana, beto] = [await wallet.createPerson(), await wallet.createPerson()];
+    const client = await wallet.signIn(ana);
+    const other = await wallet.signIn(beto);
+    const oldest = await client('/v1/events');
+    await Promise.all(Array.from({ length: 5 }, async () => client('/v1/events')));
+    expect(await oldest.text()).toContain('event: ready'); // It ended, so it can be read whole.
+    const statuses = await Promise.all(
+      Array.from({ length: 240 }, async () => (await client('/v1/me')).status),
+    );
+    expect(statuses.filter((status) => status === 429)).toHaveLength(6);
+    expect((await other('/v1/me')).status).toBe(200);
+    await wallet.db.delete(sessions).where(eq(sessions.userId, ana.userId));
   });
 
   it('the superuser has no wallet of their own', async () => {

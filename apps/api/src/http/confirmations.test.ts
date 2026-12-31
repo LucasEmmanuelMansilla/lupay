@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import {
   confirmationText,
   confirmIntentResponseSchema,
+  deviceChallengeResponseSchema,
   conversationResponseSchema,
   errorResponseSchema,
   intentsResponseSchema,
@@ -23,6 +24,7 @@ import {
   messages,
   pins,
 } from '../infrastructure/schema.ts';
+import type { PhoneDetails } from '../test-phone.ts';
 import { createTestWallet, TEST_PASSWORD, type Person, type TestWallet } from '../test-support.ts';
 
 const PIN = '274951';
@@ -64,10 +66,19 @@ async function open(balanceMinor = 100_000n) {
     }
     return prepared.value;
   };
+  const attest = async (details: PhoneDetails = {}) => {
+    const response = await send(client, 'POST', '/v1/devices/challenge');
+    const { challenge } = deviceChallengeResponseSchema.parse(await response.json());
+    return wallet.phones.attest(challenge, details);
+  };
+  const tryRegister = (attestation: object | null, pin = PIN) =>
+    send(client, 'POST', '/v1/devices', { pin, attestation });
   return {
     person,
     client,
     conversationId,
+    attest,
+    tryRegister,
     tryPrepare,
     prepare,
     prepareTransfer: (to: Person, amountMinor = 1_000n, replaces: string | null = null) =>
@@ -94,7 +105,7 @@ async function open(balanceMinor = 100_000n) {
     cancel: ({ intentId }: PreparedIntent) =>
       send(client, 'POST', `/v1/intents/${intentId}/cancel`),
     registerDevice: async (pin = PIN) => {
-      const response = await send(client, 'POST', '/v1/devices', { pin });
+      const response = await tryRegister(await attest(), pin);
       return registerDeviceResponseSchema.parse(await response.json());
     },
     statusOf: async ({ intentId }: PreparedIntent) => {
@@ -511,7 +522,7 @@ describe('PIN and phones', () => {
     const blocked = await ana.confirm(intent); // The right one does not serve either.
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect((await send(ana.client, 'POST', '/v1/devices', { pin: PIN })).status).toBe(429);
+    expect((await ana.tryRegister(null)).status).toBe(429);
     await expectNothingDone(ana, intent);
     wallet.clock.advance(MINUTE_MS);
     expect(await codeOf(await ana.confirm(intent))).toBe('OK');
@@ -530,7 +541,7 @@ describe('PIN and phones', () => {
 
   it('a phone is registered only with the PIN', async () => {
     const ana = await open();
-    expect(await codeOf(await send(ana.client, 'POST', '/v1/devices', { pin: WRONG_PIN }))).toBe(
+    expect(await codeOf(await ana.tryRegister(await ana.attest(), WRONG_PIN))).toBe(
       'PIN_INCORRECT',
     );
     await ana.registerDevice();
@@ -539,6 +550,39 @@ describe('PIN and phones', () => {
       .from(devices)
       .where(eq(devices.userId, ana.person.userId));
     expect(rows).toHaveLength(1);
+  });
+
+  it.each<[string, string, PhoneDetails]>([
+    ['whose bootloader is unlocked', 'system', { isLocked: false }],
+    ['with a system that is not the original', 'system', { bootState: 1 }],
+    ['that is an emulator', 'software', { securityLevel: 0 }],
+    ['with a copy of the app signed by someone else', 'app', { appSigner: 'ef'.repeat(32) }],
+    ['with another app', 'app', { packageName: 'com.lupay.app.falsa' }],
+    ['that answers to another challenge', 'challenge', { challenge: 'old' }],
+    ['that nobody known vouches for', 'chain', { isUnknownMaker: true }],
+    ['whose maker lost the key', 'revoked', { isRevoked: true }],
+    ['with a certificate signed by the key of an app', 'chain', { isExtended: true }],
+  ])('a phone %s cannot sign, and the PIN goes on working', async (_, reason, details) => {
+    const [ana, beto] = [await open(), await open()];
+    expect(await codeOf(await ana.tryRegister(await ana.attest(details)))).toBe(
+      'DEVICE_NOT_TRUSTED',
+    );
+    const warnings = wallet.logs.filter((line) => line.includes('phone not trusted'));
+    expect(warnings.at(-1)).toContain(`"reason":"${reason}"`);
+    expect(await wallet.db.$count(devices, eq(devices.userId, ana.person.userId))).toBe(0);
+    expect(await codeOf(await ana.confirm(await ana.prepareTransfer(beto.person)))).toBe('OK');
+  });
+
+  it('an attestation is needed, and serves only its owner and for five minutes', async () => {
+    const [ana, beto] = [await open(), await open()];
+    const attestation = await ana.attest();
+    expect(await codeOf(await ana.tryRegister(null))).toBe('DEVICE_NOT_TRUSTED');
+    expect(await codeOf(await beto.tryRegister(attestation))).toBe('DEVICE_NOT_TRUSTED');
+    const garbage = { ...attestation, certificates: ['AAAA', 'MIIB'] };
+    expect(await codeOf(await ana.tryRegister(garbage))).toBe('DEVICE_NOT_TRUSTED');
+    expect(await codeOf(await ana.tryRegister(attestation))).toBe('OK');
+    wallet.clock.advance(5 * MINUTE_MS);
+    expect(await codeOf(await ana.tryRegister(attestation))).toBe('DEVICE_NOT_TRUSTED');
   });
 
   it('the app knows whether there is a PIN', async () => {

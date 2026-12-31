@@ -12,6 +12,7 @@ import { Sheet } from '../../ui/sheet';
 import { Text } from '../../ui/text';
 import { TextField } from '../../ui/text-field';
 import { space } from '../../ui/theme/tokens';
+import { WindowGuard } from '../phone-guard/window-guard';
 
 const PIN_LENGTH = 6;
 
@@ -100,6 +101,7 @@ export function PinSheet({
     <Sheet title="Ingresá tu PIN" onClose={onClose}>
       <ScrollView keyboardShouldPersistTaps="handled">
         <Card>
+          <WindowGuard />
           <PinField name="PIN" value={pin} onChange={setPin} onSubmit={submitPin} isFirst />
           <ProblemHint problem={problem} />
           <View style={styles.commands}>
@@ -172,6 +174,7 @@ export function NewPinSheet({
     <Sheet title="Elegí tu PIN" onClose={onClose}>
       <ScrollView keyboardShouldPersistTaps="handled">
         <Card>
+          <WindowGuard />
           <Text variant="detail" color="soft">
             Lo vas a usar para confirmar cada operación. No se lo digas a nadie, tampoco en el chat.
           </Text>

@@ -6,7 +6,15 @@
     "scheme": "lupay",
     "platforms": ["android", "ios"],
     "android": {
-      "package": "com.lupay.app"
+      "package": "com.lupay.app",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.NFC",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.VIBRATE"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -52,7 +60,9 @@
       ],
       [
         "expo-secure-store",
-        { "faceIDPermission": "LuPay usa tu rostro para confirmar tus operaciones." }
+        {
+          "faceIDPermission": "LuPay usa tu rostro para confirmar tus operaciones."
+        }
       ]
     ],
     "userInterfaceStyle": "automatic"

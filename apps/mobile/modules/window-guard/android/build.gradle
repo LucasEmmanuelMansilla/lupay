@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.lupay.windowguard'
+version = '0.0.0'
+
+android {
+  namespace "com.lupay.windowguard"
+  defaultConfig {
+    versionCode 1
+    versionName '0.0.0'
+  }
+}
+
+dependencies {
+  // To hear about the windows of the modals.
+  implementation 'com.facebook.react:react-android'
+}

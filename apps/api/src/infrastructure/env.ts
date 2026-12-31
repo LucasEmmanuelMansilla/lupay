@@ -11,6 +11,8 @@ const dollars = z
     return BigInt(units + cents.padEnd(2, '0')) * 10_000n;
   });
 
+const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 const envSchema = z
   .object({
     LUPAY_API_HOST: z.string().trim().min(1),
@@ -19,7 +21,11 @@ const envSchema = z
       .regex(/^\d{1,5}$/)
       .transform(Number)
       .pipe(z.number().min(1).max(65_535)),
-    LUPAY_API_URL: z.url({ protocol: /^https?$/ }),
+    /** Without TLS only on this machine: the session and the PIN travel through it. */
+    LUPAY_API_URL: z.url({ protocol: /^https?$/ }).refine((text) => {
+      const { protocol, hostname } = new URL(text);
+      return protocol === 'https:' || LOCAL_HOSTS.has(hostname);
+    }),
     LUPAY_DATABASE_URL: z.string().regex(/^(?:pglite:(?!.*:\/\/)|postgres(?:ql)?:\/\/).+$/),
     LUPAY_AUTH_SECRET: z.string().min(32),
     LUPAY_SESSION_IDLE_MINUTES: z
@@ -27,6 +33,11 @@ const envSchema = z
       .regex(/^\d{1,6}$/)
       .transform(Number)
       .pipe(z.number().min(1).max(525_600)),
+    /** As the Android tools write it: 32 pairs separated by colons. */
+    LUPAY_ANDROID_CERTIFICATE_SHA256: z
+      .string()
+      .regex(/^(?:[0-9a-f]{2}:?){31}[0-9a-f]{2}$/i)
+      .transform((text) => text.replaceAll(':', '').toLowerCase()),
     /** `off` leaves only the shortcuts. `scripted` answers with fixed rules, to develop without a key. */
     LUPAY_AGENT_MODEL: z.enum([...ANTHROPIC_MODELS, 'scripted', 'off']),
     LUPAY_AGENT_PERSON_DAILY_USD: dollars,

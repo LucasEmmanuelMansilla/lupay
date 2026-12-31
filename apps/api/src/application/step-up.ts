@@ -1,5 +1,14 @@
 import { err, ok, Pin, type DomainError, type Result } from '@lupay/domain';
-import type { Actor, AuditRecord, Confirmation, Dependencies, Security, Store } from './ports.ts';
+import type {
+  Actor,
+  AuditRecord,
+  Confirmation,
+  Dependencies,
+  PhoneAttestation,
+  PhoneTrust,
+  Security,
+  Store,
+} from './ports.ts';
 
 /** Either the phone signs, after a fingerprint or a face, or the person writes the PIN. */
 export type Proof =
@@ -94,16 +103,25 @@ export const setPin =
     return saved;
   };
 
-/** Lets a phone sign from now on. The previous one stops being able to. */
+/**
+ * Lets a phone sign from now on. The previous one stops being able to. An app that was changed, an
+ * emulator or a phone without its original system only loses this: the PIN goes on working (7.1).
+ */
 export const registerDevice =
-  (deps: Dependencies, ports: Ports<'checkPin' | 'secretOf'>) =>
+  (
+    deps: Dependencies,
+    ports: Ports<'checkPin' | 'secretOf'> & { readonly phones: Pick<PhoneTrust, 'isGenuine'> },
+  ) =>
   async (
     actor: Actor,
-    { pin }: { readonly pin: string },
+    { pin, attestation }: { readonly pin: string; readonly attestation: PhoneAttestation | null },
   ): Promise<Result<{ readonly deviceId: string; readonly secret: string }, DomainError>> => {
     const known = await checkPin(deps, ports, actor.userId, pin);
     if (!known.ok) {
       return known;
+    }
+    if (!(await ports.phones.isGenuine(actor.userId, attestation))) {
+      return err({ code: 'DEVICE_NOT_TRUSTED' });
     }
     const deviceId = deps.newId();
     const saved = await deps.atomically(async (store) => {

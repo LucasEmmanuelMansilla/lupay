@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- To hide what other apps draw over the sensitive screens. It gives no access to anything. -->
+  <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+  <!-- Without this, the system does not say which accessibility services are active. -->
+  <queries>
+    <intent>
+      <action android:name="android.accessibilityservice.AccessibilityService" />
+    </intent>
+  </queries>
+</manifest>

@@ -6,6 +6,7 @@ import { ApiError } from '../api/api';
 import { useApi } from '../api/api-context';
 import { createQueries } from '../api/queries';
 import { describeError } from '../blocks/copy';
+import { AccessibilityWarning } from '../features/phone-guard/accessibility-warning';
 import { NewPinSheet } from '../features/step-up/pin-sheets';
 import { Card } from '../ui/card';
 import { Button, TextCommand } from '../ui/command';
@@ -76,6 +77,7 @@ export function HomeScreen({
             </Notice>
           </View>
         ) : null}
+        <AccessibilityWarning />
         {conversation.data && me.data ? (
           <Conversation
             role={me.data.role}

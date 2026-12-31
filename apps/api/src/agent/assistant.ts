@@ -103,12 +103,12 @@ export function createAssistant(deps: AssistantDependencies) {
     return saved.value;
   }
 
-  /** What stops an answer before it starts. */
-  async function checkBudget(actor: Actor): Promise<Failure | null> {
+  /** How much the next answer may cost: what is left of the person or of everyone, the least. */
+  async function remainingBudget(actor: Actor): Promise<bigint> {
     const spent = await conversations.getCostToday(actor);
-    return spent.own >= budget.personMicros || spent.everyone >= budget.everyoneMicros
-      ? { code: 'AGENT_QUOTA_EXCEEDED' }
-      : null;
+    const own = budget.personMicros - spent.own;
+    const everyone = budget.everyoneMicros - spent.everyone;
+    return own < everyone ? own : everyone;
   }
 
   async function answer(
@@ -116,6 +116,7 @@ export function createAssistant(deps: AssistantDependencies) {
     conversationId: string,
     model: AgentModel,
     messages: ModelMessage[],
+    remainingMicros: bigint,
     write: (chunk: ChatChunk) => void,
     signal: AbortSignal,
   ): Promise<void> {
@@ -130,6 +131,7 @@ export function createAssistant(deps: AssistantDependencies) {
       present,
       write,
       signal,
+      remainingMicros,
       reportFailure: log.failure,
     });
     await conversations.recordUsage(actor, result.usage);
@@ -250,10 +252,10 @@ export function createAssistant(deps: AssistantDependencies) {
             ),
           );
         }
-        const overBudget = await checkBudget(actor);
-        if (overBudget) {
+        const remaining = await remainingBudget(actor);
+        if (remaining <= 0n) {
           leave();
-          return err(overBudget);
+          return err({ code: 'AGENT_QUOTA_EXCEEDED' });
         }
         const question = await save(actor, conversationId, 'user', userMessage(text));
         const rows = await conversations.read(actor, { conversationId });
@@ -262,7 +264,8 @@ export function createAssistant(deps: AssistantDependencies) {
         const messages = toModelMessages(known);
         return ok(
           streamMessage(
-            (write, ended) => answer(session, conversationId, agentModel, messages, write, ended),
+            (write, ended) =>
+              answer(session, conversationId, agentModel, messages, remaining, write, ended),
             signal,
             leave,
           ),

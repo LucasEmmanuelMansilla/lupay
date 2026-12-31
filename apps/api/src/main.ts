@@ -4,7 +4,9 @@ import { compose, createAgentConfig } from './composition.ts';
 import { connect, migrate } from './infrastructure/database.ts';
 import { parseEnv } from './infrastructure/env.ts';
 import { createLogger } from './infrastructure/logger.ts';
+import { readGoogleRoots } from './infrastructure/phone-trust.ts';
 import { startPolling } from './infrastructure/polling.ts';
+import { createRevokedKeys } from './infrastructure/revoked-keys.ts';
 
 const OUTBOX_IDLE_MS = 500;
 
@@ -22,6 +24,11 @@ if (env.ok) {
       sessionIdleMinutes: env.value.LUPAY_SESSION_IDLE_MINUTES,
     },
     agent: createAgentConfig(env.value),
+    phones: {
+      appCertificate: env.value.LUPAY_ANDROID_CERTIFICATE_SHA256,
+      roots: readGoogleRoots(),
+      isRevoked: createRevokedKeys({ fetch, now: Date.now }),
+    },
     logger,
     clientAddress: (c) => getConnInfo(c).remote.address ?? 'unknown',
   });
