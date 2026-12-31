@@ -2,10 +2,12 @@ import { z } from 'zod';
 import {
   accountDataSchema,
   billSchema,
+  identifierSchema,
   instantSchema,
   moneySchema,
   movementSchema,
   pictureSchema,
+  restrictionScopeSchema,
 } from './common.ts';
 
 export { movementSchema };
@@ -82,6 +84,15 @@ export const errorResponseSchema = z.strictObject({ error: z.strictObject({ code
 /** Sent through /v1/events. After (re)connecting, the app must ask again for what it shows. */
 export const serverEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('alias_changed'), alias: z.string() }),
+  z.strictObject({ type: z.literal('identifier_changed'), identifier: identifierSchema }),
+  /** Negative when money was removed. */
+  z.strictObject({ type: z.literal('balance_adjusted'), amount: moneySchema }),
+  z.strictObject({
+    type: z.literal('restriction_added'),
+    scope: restrictionScopeSchema,
+    expiresAt: instantSchema.nullable(),
+  }),
+  z.strictObject({ type: z.literal('restriction_lifted'), scope: restrictionScopeSchema }),
 ]);
 
 export type AccountResponse = z.infer<typeof accountResponseSchema>;

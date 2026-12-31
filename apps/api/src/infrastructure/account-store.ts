@@ -81,16 +81,60 @@ export function accountStore(db: Database): Store['accounts'] {
         .where(eq(accountIdentifiers.value, value));
       return row ? { accountId: row.accountId, isActive: row.retiredAt === null } : null;
     },
+    async people({ words, after, limit }) {
+      const plainName = sql`translate(lower(${accounts.holderName}), 'áéíóúüñ', 'aeiouun')`;
+      const previous = db
+        .select({ holderName: accounts.holderName, userId: accounts.userId })
+        .from(accounts)
+        .where(eq(accounts.userId, after ?? ''));
+      const rows = await selectAccounts(db)
+        .where(
+          and(
+            eq(accounts.kind, 'user'),
+            // `strpos` and not a pattern: nothing that is written here has a special meaning.
+            ...words.map(
+              (word) =>
+                sql`strpos(' ' || regexp_replace(${plainName}, '[^a-z0-9]+', ' ', 'g'), ${` ${word}`}) > 0`,
+            ),
+            after === null
+              ? undefined
+              : sql`(${accounts.holderName}, ${accounts.userId}) > (${previous})`,
+          ),
+        )
+        .orderBy(asc(accounts.holderName), asc(accounts.userId))
+        .limit(limit);
+      return rows.map(toAccount);
+    },
+  };
+}
+
+export function identifierStore(db: Database): Store['identifiers'] {
+  return {
+    async replace({ accountId, next, at }) {
+      const instant = new Date(at);
+      await db
+        .update(accountIdentifiers)
+        .set({ retiredAt: instant })
+        .where(
+          and(eq(accountIdentifiers.accountId, accountId), isNull(accountIdentifiers.retiredAt)),
+        );
+      const added = await db
+        .insert(accountIdentifiers)
+        .values({ value: next.value, kind: next.kind, accountId, assignedAt: instant })
+        .onConflictDoNothing({ target: accountIdentifiers.value })
+        .returning({ value: accountIdentifiers.value });
+      return added.length === 1;
+    },
   };
 }
 
 export function aliasStore(db: Database): Store['aliases'] {
   return {
-    async changesOf(accountId) {
+    async changesBy(accountId, userId) {
       const rows = await db
         .select({ at: aliasChanges.changedAt })
         .from(aliasChanges)
-        .where(eq(aliasChanges.accountId, accountId));
+        .where(and(eq(aliasChanges.accountId, accountId), eq(aliasChanges.changedBy, userId)));
       return rows.map(({ at }) => at.getTime());
     },
     async reserve(alias, accountId) {

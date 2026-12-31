@@ -567,18 +567,4 @@ describe('PIN and phones', () => {
       expect(wallet.logs.join('\n')).not.toContain(text);
     }
   });
-
-  it('the superuser confirms nothing', async () => {
-    const admin = await wallet.createPerson({ role: 'superuser' });
-    wallet.useAddress(`10.1.0.${String(++visitors)}`);
-    const client = await wallet.signIn(admin);
-    for (const [method, path] of [
-      ['PUT', '/v1/pin'],
-      ['POST', '/v1/devices'],
-      ['POST', '/v1/intents/x/confirm'],
-      ['POST', '/v1/intents/x/cancel'],
-    ] as const) {
-      expect((await send(client, method, path, {})).ok).toBe(false);
-    }
-  });
 });

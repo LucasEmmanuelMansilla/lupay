@@ -1,4 +1,5 @@
 import type {
+  AccountIdentifier,
   Bill,
   CalendarDate,
   DomainError,
@@ -9,12 +10,15 @@ import type {
   Money,
   Pin,
   Restriction,
+  RestrictionScope,
   Result,
   TransferNote,
 } from '@lupay/domain';
 
 /** Who acts, taken from the authenticated session and never from the model (INV-7). */
 export type Actor = { readonly userId: string; readonly channel: 'app' | 'agent' };
+
+export type Identifier = Pick<AccountIdentifier, 'kind' | 'value'>;
 
 export type Account = {
   readonly id: string;
@@ -30,7 +34,7 @@ export type Account = {
   readonly alias: string | null;
   /** Null while the account keeps its first alias. */
   readonly aliasChangedAt: Instant | null;
-  readonly identifier: { readonly kind: 'cvu' | 'cbu'; readonly value: string } | null;
+  readonly identifier: Identifier | null;
 };
 
 export type Movement = {
@@ -77,11 +81,22 @@ export type AuditRecord = {
     | 'transfer'
     | 'bill_payment'
     | 'balance_adjustment'
+    | 'identifier_change'
+    | 'restriction'
+    | 'restriction_lift'
     | 'pin_change'
     | 'device_registration';
-  readonly accountId: string;
+  /** Null only for the PIN and the phone of the superuser, who has no account. */
+  readonly accountId: string | null;
   readonly previousValue: Readonly<Record<string, string>> | null;
   readonly newValue: Readonly<Record<string, string>>;
+};
+
+/** A row of the audit, with the names of who did it and of who it was done to. */
+export type AuditEntry = AuditRecord & {
+  readonly id: bigint;
+  readonly actorName: string | null;
+  readonly targetName: string | null;
 };
 
 /** One row of a conversation. The content belongs to whoever wrote it: here it is opaque. */
@@ -101,6 +116,45 @@ export type AgentUsage = {
   readonly costMicros: bigint;
 };
 
+/** Who the superuser acts on, and why. The name is part of what they confirm. */
+type AdminTarget = {
+  readonly targetUserId: string;
+  readonly targetAccountId: string;
+  readonly targetName: string;
+  readonly reason: string;
+};
+
+export type AdminOperationContent = AdminTarget &
+  (
+    | {
+        readonly kind: 'balance_adjustment';
+        /** Negative to remove. What is applied depends on the balance when it is confirmed. */
+        readonly requestedMinor: string;
+      }
+    | {
+        readonly kind: 'admin_alias_change';
+        readonly currentAlias: string;
+        readonly nextAlias: string;
+      }
+    | {
+        readonly kind: 'identifier_change';
+        /** Empty when the account has none. */
+        readonly currentIdentifier: string;
+        readonly nextIdentifier: string;
+      }
+    | {
+        readonly kind: 'restriction';
+        readonly scope: RestrictionScope;
+        /** In ISO format. Empty when it has no end. */
+        readonly expiresAt: string;
+      }
+    | {
+        readonly kind: 'restriction_lift';
+        readonly restrictionId: string;
+        readonly scope: RestrictionScope;
+      }
+  );
+
 /** What an intent will do, and nothing else: its fingerprint is what the person confirms. */
 export type OperationContent =
   | {
@@ -119,7 +173,8 @@ export type OperationContent =
       readonly billerAccountId: string;
       readonly amountMinor: string;
     }
-  | { readonly kind: 'alias_change'; readonly currentAlias: string; readonly nextAlias: string };
+  | { readonly kind: 'alias_change'; readonly currentAlias: string; readonly nextAlias: string }
+  | AdminOperationContent;
 
 export type StoredIntent = {
   readonly intent: Intent;
@@ -156,15 +211,33 @@ export type Security = {
 
 export type DomainEvent = {
   readonly id: bigint;
-  readonly type: 'alias_changed';
+  readonly type:
+    | 'alias_changed'
+    | 'identifier_changed'
+    | 'balance_adjusted'
+    | 'restriction_added'
+    | 'restriction_lifted';
   readonly accountId: string;
+  /** When it was not the owner of the account, the owner gets a notice. */
+  readonly causedBy: string | null;
+  /** The transaction or the restriction it is about. */
+  readonly subjectId: string | null;
 };
 
+/** What changed in the account of a person, with what they may know about it. */
+export type AccountNews =
+  | { readonly type: 'alias_changed'; readonly alias: string }
+  | { readonly type: 'identifier_changed'; readonly identifier: Identifier }
+  | { readonly type: 'balance_adjusted'; readonly amount: Money }
+  | {
+      readonly type: 'restriction_added';
+      readonly scope: RestrictionScope;
+      readonly expiresAt: Instant | null;
+    }
+  | { readonly type: 'restriction_lifted'; readonly scope: RestrictionScope };
+
 /** What an open session of the affected person receives. */
-export type Notification = {
-  readonly userId: string;
-  readonly event: { readonly type: 'alias_changed'; readonly alias: string };
-};
+export type Notification = { readonly userId: string; readonly news: AccountNews };
 
 export type Store = {
   readonly accounts: {
@@ -174,9 +247,28 @@ export type Store = {
     lock(ids: readonly string[]): Promise<void>;
     findByAlias(alias: string): Promise<{ accountId: string; isActive: boolean } | null>;
     findByIdentifier(value: string): Promise<{ accountId: string; isActive: boolean } | null>;
+    /** The ones of people, by name. Without words, everyone. */
+    people(page: {
+      /** Each one must start some word of the name. In lowercase and without accents. */
+      readonly words: readonly string[];
+      /** The user of the last account of the previous page. */
+      readonly after: string | null;
+      readonly limit: number;
+    }): Promise<readonly Account[]>;
+  };
+  readonly users: { roleOf(userId: string): Promise<'user' | 'superuser' | null> };
+  readonly sessions: { closeAll(userId: string): Promise<void> };
+  readonly identifiers: {
+    /** Retires the current one forever. False when someone already had the next one. */
+    replace(change: {
+      readonly accountId: string;
+      readonly next: Identifier;
+      readonly at: Instant;
+    }): Promise<boolean>;
   };
   readonly aliases: {
-    changesOf(accountId: string): Promise<readonly Instant[]>;
+    /** Only the ones that person made: the changes of the superuser do not use up their limit. */
+    changesBy(accountId: string, userId: string): Promise<readonly Instant[]>;
     /** Takes the alias if nobody had it. Returns who owns it, which may be someone else. */
     reserve(alias: string, accountId: string): Promise<string>;
     replace(change: {
@@ -215,7 +307,12 @@ export type Store = {
       readonly at: Instant;
     }): Promise<void>;
   };
-  readonly restrictions: { ofUser(userId: string): Promise<readonly Restriction[]> };
+  readonly restrictions: {
+    ofUser(userId: string): Promise<readonly Restriction[]>;
+    add(userId: string, restriction: Restriction): Promise<void>;
+    /** Saves that it was lifted. */
+    lift(restriction: Restriction): Promise<void>;
+  };
   readonly intents: {
     add(intent: StoredIntent): Promise<void>;
     /** Only among the ones of that person. */
@@ -231,8 +328,13 @@ export type Store = {
       readonly intentId: string | null;
       readonly at: Instant;
     }): Promise<void>;
-    /** The ones that were waiting to send money to an alias this account no longer has. */
-    supersedePendingTo(accountId: string, currentAlias: string | null): Promise<void>;
+    /** The ones that were waiting to send money to an alias, CVU or CBU that is no longer theirs. */
+    supersedePendingTo(
+      accountId: string,
+      current: { readonly alias: string | null; readonly identifier: string | null },
+    ): Promise<void>;
+    /** The ones that were waiting and need something that was blocked. */
+    cancelBlocked(ownerId: string, scope: RestrictionScope): Promise<void>;
   };
   readonly pins: {
     hashOf(userId: string): Promise<string | null>;
@@ -261,11 +363,7 @@ export type Store = {
     messagesOf(id: string): Promise<readonly StoredMessage[]>;
     messageOf(id: bigint): Promise<StoredMessage | null>;
     append(id: string, message: Omit<StoredMessage, 'id'>): Promise<bigint>;
-    addSystemMessage(
-      userId: string,
-      content: Readonly<Record<string, string>>,
-      at: Instant,
-    ): Promise<void>;
+    addSystemMessage(userId: string, content: unknown, at: Instant): Promise<void>;
   };
   readonly agentUsage: {
     add(userId: string, date: CalendarDate, usage: AgentUsage): Promise<void>;
@@ -275,8 +373,17 @@ export type Store = {
       userId: string,
     ): Promise<{ readonly own: bigint; readonly everyone: bigint }>;
   };
-  /** Call it last: it serializes every writer until the transaction ends. */
-  readonly audit: { append(record: AuditRecord): Promise<void> };
+  /** Append last: it serializes every writer until the transaction ends. */
+  readonly audit: {
+    append(record: AuditRecord): Promise<void>;
+    /** From the newest to the oldest. */
+    list(page: {
+      /** Null for everyone. */
+      readonly accountId: string | null;
+      readonly before: bigint | null;
+      readonly limit: number;
+    }): Promise<readonly AuditEntry[]>;
+  };
   readonly outbox: {
     append(event: Omit<DomainEvent, 'id'>, at: Instant): Promise<void>;
     claimNext(now: Instant): Promise<DomainEvent | null>;
@@ -289,6 +396,8 @@ export type Dependencies = {
   readonly now: () => Instant;
   /** Impossible to guess: it also serves as a nonce. */
   readonly newId: () => string;
+  /** For new account numbers. */
+  readonly randomDigits: (length: number) => string;
   /** The same for the same data, whatever the order of its fields. */
   readonly fingerprint: (content: OperationContent) => string;
   /** For reads. */

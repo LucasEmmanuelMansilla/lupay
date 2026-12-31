@@ -299,10 +299,22 @@ test('says why an operation can no longer be done', async () => {
   expect(screen.queryByLabelText('PIN')).not.toBeOnTheScreen();
 });
 
+test('closes the card with the answer of the server, without waiting for the list', async () => {
+  const { bodiesOf } = await open({
+    // It still has the status of a moment before.
+    [`GET /v1/conversations/${CONVERSATION}/intents`]: () =>
+      json({ intents: [{ intentId: 'intent-1', status: 'awaiting_confirmation' }] }),
+  });
+  await press('Cancelar');
+  expect(await screen.findByText('Operación cancelada')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /^Enviar \$/ })).not.toBeOnTheScreen();
+  expect(bodiesOf(CONFIRM)).toEqual([]);
+});
+
 test('cancels without asking for anything', async () => {
   const { bodiesOf } = await open();
   await press('Cancelar');
-  expect(await screen.findByText('La cancelaste')).toBeOnTheScreen();
+  expect(await screen.findByText('Operación cancelada')).toBeOnTheScreen();
   await waitFor(() => {
     expect(screen.queryByRole('button', { name: /^Enviar \$/ })).not.toBeOnTheScreen();
   });

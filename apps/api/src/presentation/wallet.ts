@@ -9,6 +9,7 @@ import type {
   Operation,
   Picture,
 } from '@lupay/contracts';
+import type { AdminOperationView } from '../application/admin-operation.ts';
 import type { BillView } from '../application/account-queries.ts';
 import type { IntentState } from '../application/list-intents.ts';
 import type { OperationView } from '../application/operation.ts';
@@ -26,7 +27,8 @@ export type Output<Name extends keyof Queries> = Extract<
 
 const toIso = (instant: number) => new Date(instant).toISOString();
 
-const pictureOf = (brand: string | null): Picture => (brand ? { kind: 'brand', brand } : null);
+export const pictureOf = (brand: string | null): Picture =>
+  brand ? { kind: 'brand', brand } : null;
 
 export function presentAccount(account: Account): AccountResponse {
   return {
@@ -97,7 +99,7 @@ export const presentRecipient = ({ account, isNew, hasRecentAlias }: RecipientCa
   hasRecentAlias,
 });
 
-export function presentOperation(view: OperationView): Operation {
+export function presentOwnOperation(view: Exclude<OperationView, AdminOperationView>): Operation {
   if (view.kind === 'alias_change') {
     return view;
   }

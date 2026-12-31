@@ -11,7 +11,7 @@ import {
   type Money,
   type Result,
 } from '@lupay/domain';
-import type { Account, AccountBill, Actor, Dependencies, Movement } from './ports.ts';
+import type { Account, AccountBill, Actor, AuditEntry, Dependencies, Movement } from './ports.ts';
 
 type Query<Input extends readonly unknown[], Output> = (
   deps: Dependencies,
@@ -66,6 +66,42 @@ export const getMovement = ownAccountQuery<[{ readonly transactionId: string }],
     return movement ? ok(movement) : err({ code: 'MOVEMENT_NOT_FOUND' });
   },
 );
+
+export type OwnActivity = {
+  readonly entries: readonly (Pick<
+    AuditEntry,
+    'id' | 'occurredAt' | 'action' | 'channel' | 'previousValue' | 'newValue'
+  > & {
+    /** False when LuPay did it. */
+    readonly isOwn: boolean;
+  })[];
+  readonly next: bigint | null;
+};
+
+/** The reason is an internal note of whoever administers LuPay. */
+const withoutReason = (value: AuditEntry['newValue']): AuditEntry['newValue'] =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => name !== 'reason'));
+
+/** What was done to the account and when. The internal notes and who wrote them stay out. */
+export const listOwnActivity = ownAccountQuery<
+  [{ readonly before: bigint | null; readonly limit: number }],
+  OwnActivity
+>(async ({ store }, account, { before, limit }) => {
+  const rows = await store.audit.list({ accountId: account.id, before, limit: limit + 1 });
+  const entries = rows.slice(0, limit).map((row) => {
+    const { id, occurredAt, action, channel, actorUserId } = row;
+    return {
+      id,
+      occurredAt,
+      action,
+      channel,
+      previousValue: row.previousValue && withoutReason(row.previousValue),
+      newValue: withoutReason(row.newValue),
+      isOwn: actorUserId !== null && actorUserId === account.userId,
+    };
+  });
+  return ok({ entries, next: rows.length > limit ? (entries.at(-1)?.id ?? null) : null });
+});
 
 export type BillView = AccountBill & {
   readonly status: ReturnType<Bill['statusOn']>;

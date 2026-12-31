@@ -1,4 +1,4 @@
-import { uiBlockSchema, type BlockType, type UIBlock } from '@lupay/contracts';
+import { uiBlockSchema, type BlockAction, type BlockType, type UIBlock } from '@lupay/contracts';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Card } from '../ui/card';
 import { Button, TextCommand } from '../ui/command';
@@ -8,7 +8,9 @@ import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme/theme';
 import { size, space } from '../ui/theme/tokens';
 import { AccountData } from './account-data';
-import { AdminActivity, AdminUser, AdminUserList } from './admin';
+import { ActivityList } from './activity';
+import { AdminActivity, AdminMovementList, AdminUser, AdminUserList } from './admin';
+import { activityShortcut, peopleShortcut } from './admin-shortcuts';
 import { Balance } from './balance';
 import { BillList } from './bill-list';
 import { blockCopy, blockShortcuts } from './copy';
@@ -16,7 +18,7 @@ import { useBlockEnvironment } from './environment';
 import { IntentConfirmation } from './intent-confirmation';
 import { Limits } from './limits';
 import { MovementDetail, MovementList } from './movements';
-import { ErrorNotice, RestrictionNotice } from './notices';
+import { AccountNotice, ErrorNotice, RestrictionNotice } from './notices';
 import { Receipt } from './receipt';
 import { RecipientPicker } from './recipient-picker';
 
@@ -41,8 +43,10 @@ const LIVE: ReadonlySet<BlockType> = new Set<BlockType>([
   'bill_list',
   'recipient_picker',
   'limits',
+  'activity_list',
   'admin_user',
   'admin_user_list',
+  'admin_movement_list',
   'admin_activity',
 ]);
 
@@ -67,6 +71,8 @@ function KnownBlock({ block }: { readonly block: UIBlock }) {
       return <Receipt block={block} />;
     case 'limits':
       return <Limits block={block} />;
+    case 'activity_list':
+      return <ActivityList block={block} />;
     case 'restriction_notice':
       return <RestrictionNotice block={block} />;
     case 'error_notice':
@@ -77,32 +83,54 @@ function KnownBlock({ block }: { readonly block: UIBlock }) {
       return <AdminUserList block={block} />;
     case 'admin_activity':
       return <AdminActivity block={block} />;
+    case 'admin_movement_list':
+      return <AdminMovementList block={block} />;
+    case 'account_notice':
+      return <AccountNotice block={block} />;
     default:
       return block satisfies never;
   }
 }
 
 /** Asks for a block again: without the agent when there is a way, so it works without it. */
-function useAskAgain(type: BlockType) {
-  const { onAction } = useBlockEnvironment();
+function askAgain(type: BlockType): BlockAction {
   const shortcut = blockShortcuts[type];
-  return () => {
-    onAction(
-      shortcut
-        ? { type: 'run_shortcut', shortcut }
-        : { type: 'suggest_message', message: blockCopy[type].retry },
-    );
-  };
+  return shortcut
+    ? { type: 'run_shortcut', shortcut }
+    : { type: 'suggest_message', message: blockCopy[type].retry };
 }
 
-function Refresh({ type }: { readonly type: BlockType }) {
-  const askAgain = useAskAgain(type);
-  return <TextCommand title="Actualizar" onPress={askAgain} />;
+/** The same, about the same person or search. */
+function refresh(block: UIBlock): BlockAction {
+  switch (block.type) {
+    case 'admin_user':
+      return { type: 'run_shortcut', shortcut: 'admin_person', userId: block.data.userId };
+    case 'admin_movement_list':
+      return {
+        type: 'run_shortcut',
+        shortcut: 'admin_movements',
+        userId: block.data.person.userId,
+      };
+    case 'admin_user_list':
+      return peopleShortcut(block.data.query);
+    case 'admin_activity':
+      return activityShortcut(block.data.userId);
+    default:
+      return askAgain(block.type);
+  }
 }
 
 function Retry({ type }: { readonly type: BlockType }) {
-  const askAgain = useAskAgain(type);
-  return <Button variant="tonal" title="Pedir de nuevo" onPress={askAgain} />;
+  const { onAction } = useBlockEnvironment();
+  return (
+    <Button
+      variant="tonal"
+      title="Pedir de nuevo"
+      onPress={() => {
+        onAction(askAgain(type));
+      }}
+    />
+  );
 }
 
 function Loading({ type, subject }: { readonly type: BlockType; readonly subject: string | null }) {
@@ -121,11 +149,16 @@ function Loading({ type, subject }: { readonly type: BlockType; readonly subject
 }
 
 function StaleLine({ block }: { readonly block: UIBlock }) {
-  const { now } = useBlockEnvironment();
+  const { now, onAction } = useBlockEnvironment();
   return (
     <View style={styles.stale}>
       <Text variant="detail" color="soft">{`Datos de ${formatMoment(block.asOf, now())}`}</Text>
-      <Refresh type={block.type} />
+      <TextCommand
+        title="Actualizar"
+        onPress={() => {
+          onAction(refresh(block));
+        }}
+      />
     </View>
   );
 }

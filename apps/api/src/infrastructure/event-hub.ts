@@ -1,12 +1,12 @@
-import type { Notification } from '../application/ports.ts';
+import type { ServerEvent } from '@lupay/contracts';
 
-type Listener = (event: Notification['event']) => void;
+type Listener = (event: ServerEvent) => void;
 
 /** Delivers events to the sessions open on this server. With several servers, use LISTEN/NOTIFY. */
 export function createEventHub() {
   const listeners = new Map<string, Set<Listener>>();
   return {
-    notify: ({ userId, event }: Notification): void => {
+    notify: (userId: string, event: ServerEvent): void => {
       listeners.get(userId)?.forEach((listener) => {
         listener(event);
       });

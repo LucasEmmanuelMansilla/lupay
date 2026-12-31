@@ -80,7 +80,7 @@ export function planBalanceAdjustment(request: {
   }
   return balance.isPositive()
     ? ok({ requested, applied: balance.negated() })
-    : err({ code: 'INSUFFICIENT_FUNDS', missing: size });
+    : err({ code: 'ACCOUNT_EMPTY' });
 }
 
 function changesInYearOf(previousChanges: readonly Instant[], now: Instant): number {

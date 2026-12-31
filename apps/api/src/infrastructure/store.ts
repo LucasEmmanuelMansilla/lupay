@@ -1,13 +1,13 @@
 import { err, ok, Restriction, type DomainError, type Result } from '@lupay/domain';
 import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
 import type { Dependencies, Store } from '../application/ports.ts';
-import { accountStore, aliasStore, contactStore } from './account-store.ts';
-import { appendAudit } from './audit-log.ts';
+import { accountStore, aliasStore, contactStore, identifierStore } from './account-store.ts';
+import { auditStore } from './audit-log.ts';
 import { agentUsageStore, conversationStore } from './conversation-store.ts';
 import type { Database } from './database.ts';
 import { deviceStore, intentStore, pinStore } from './intent-store.ts';
 import { billStore, ledgerStore } from './ledger-store.ts';
-import { outbox, restrictions } from './schema.ts';
+import { outbox, restrictions, sessions, users } from './schema.ts';
 
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
@@ -35,6 +35,28 @@ function restrictionStore(db: Database): Store['restrictions'] {
         return current.value;
       });
     },
+    async add(userId, { details }) {
+      const { createdAt, expiresAt, ...rest } = details;
+      await db.insert(restrictions).values({
+        ...rest,
+        userId,
+        createdAt: new Date(createdAt),
+        expiresAt: expiresAt === null ? null : new Date(expiresAt),
+      });
+    },
+    async lift({ details, lifted }) {
+      if (!lifted) {
+        throw new Error('Only a lifted restriction can be saved as lifted');
+      }
+      const saved = await db
+        .update(restrictions)
+        .set({ liftedBy: lifted.authorId, liftedAt: new Date(lifted.at) })
+        .where(and(eq(restrictions.id, details.id), isNull(restrictions.liftedAt)))
+        .returning({ id: restrictions.id });
+      if (saved.length !== 1) {
+        throw new Error('The restriction was already lifted');
+      }
+    },
   };
 }
 
@@ -48,7 +70,13 @@ function outboxStore(db: Database): Store['outbox'] {
     },
     async claimNext(now) {
       const [row] = await db
-        .select({ id: outbox.id, type: outbox.type, accountId: outbox.accountId })
+        .select({
+          id: outbox.id,
+          type: outbox.type,
+          accountId: outbox.accountId,
+          causedBy: outbox.causedBy,
+          subjectId: outbox.subjectId,
+        })
         .from(outbox)
         .where(and(isNull(outbox.processedAt), lte(outbox.nextAttemptAt, new Date(now))))
         .orderBy(asc(outbox.nextAttemptAt), asc(outbox.id))
@@ -80,7 +108,19 @@ function outboxStore(db: Database): Store['outbox'] {
 export function createStore(db: Database): Store {
   return {
     accounts: accountStore(db),
+    users: {
+      async roleOf(userId) {
+        const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+        return row?.role ?? null;
+      },
+    },
+    sessions: {
+      async closeAll(userId) {
+        await db.delete(sessions).where(eq(sessions.userId, userId));
+      },
+    },
     aliases: aliasStore(db),
+    identifiers: identifierStore(db),
     ledger: ledgerStore(db),
     bills: billStore(db),
     contacts: contactStore(db),
@@ -90,7 +130,7 @@ export function createStore(db: Database): Store {
     devices: deviceStore(db),
     conversations: conversationStore(db),
     agentUsage: agentUsageStore(db),
-    audit: { append: (record) => appendAudit(db, record) },
+    audit: auditStore(db),
     outbox: outboxStore(db),
   };
 }

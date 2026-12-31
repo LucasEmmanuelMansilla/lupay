@@ -11,6 +11,12 @@ const SECOND_BLOCK_WEIGHTS = [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3];
 const CVU_ENTITY = '000';
 const CVU_SECOND_BLOCK_PREFIX = '0';
 
+/** Fictional codes: nothing generated here can be mistaken for a real account. */
+export const LUPAY_PSP_CODE = '9999';
+export const LUPAY_BANK = { entity: '999', branch: '0001' };
+const CUSTOMER_DIGITS = 12;
+const BANK_ACCOUNT_DIGITS = 13;
+
 function checkDigit(digits: string, weights: readonly number[]): string {
   const sum = weights.reduce((total, weight, i) => total + weight * Number(digits.charAt(i)), 0);
   return ((10 - (sum % 10)) % 10).toString();
@@ -96,4 +102,14 @@ export function parseAccountIdentifier(
   value: string,
 ): Result<AccountIdentifier, InvalidIdentifier> {
   return value.startsWith(CVU_ENTITY) ? Cvu.parse(value) : Cbu.parse(value);
+}
+
+/** The caller must still check that nobody had it before. */
+export function generateIdentifier(
+  kind: AccountIdentifier['kind'],
+  randomDigits: (length: number) => string,
+): Result<AccountIdentifier, InvalidIdentifier> {
+  return kind === 'cvu'
+    ? Cvu.create({ pspCode: LUPAY_PSP_CODE, customer: randomDigits(CUSTOMER_DIGITS) })
+    : Cbu.create({ ...LUPAY_BANK, account: randomDigits(BANK_ACCOUNT_DIGITS) });
 }

@@ -6,7 +6,9 @@ import {
   listBills,
   listContacts,
   listMovements,
+  listOwnActivity,
 } from './account-queries.ts';
+import { getPerson, listActivity, listPersonMovements, searchPeople } from './admin-queries.ts';
 import { getAgentCostToday, recordAgentUsage } from './agent-usage.ts';
 import { changeAlias } from './change-alias.ts';
 import { cancelIntent, confirmIntent, type ConfirmationPorts } from './confirm-intent.ts';
@@ -36,8 +38,16 @@ export function createUseCases(deps: Dependencies) {
       listBills: listBills(deps),
       listContacts: listContacts(deps),
       listMovements: listMovements(deps),
+      listOwnActivity: listOwnActivity(deps),
       resolveRecipient: resolveRecipient(deps),
       searchRecipients: searchRecipients(deps),
+    },
+    /** About anyone. Each one checks again that the session is the one of the superuser. */
+    adminQueries: {
+      getPerson: getPerson(deps),
+      listActivity: listActivity(deps),
+      listPersonMovements: listPersonMovements(deps),
+      searchPeople: searchPeople(deps),
     },
     /** They write, but only what was said and what it cost: never money nor identity. */
     conversations: {

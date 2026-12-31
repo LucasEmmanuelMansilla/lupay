@@ -73,6 +73,14 @@ export const billSchema = z.strictObject({
   secondDueOn: z.iso.date(),
 });
 
+export const restrictionScopeSchema = z.enum([
+  'transfers',
+  'bill_payments',
+  'alias_change',
+  'login',
+  'all',
+]);
+
 /** An intent that is still being drafted never leaves the server. */
 export const intentStatusSchema = z.enum([
   'awaiting_confirmation',
@@ -84,7 +92,30 @@ export const intentStatusSchema = z.enum([
   'superseded',
 ]);
 
-/** What the app can ask for without the model. It answers with the same blocks. */
-export const shortcutSchema = z.enum(['balance', 'movements', 'bills', 'account', 'limits']);
+/**
+ * What the app can ask for without the model. It answers with the same blocks. The server only
+ * accepts the ones of the role of the session.
+ */
+export const shortcutSchema = z.enum([
+  'balance',
+  'movements',
+  'bills',
+  'account',
+  'limits',
+  'activity',
+  'admin_people',
+  'admin_person',
+  'admin_movements',
+  'admin_activity',
+]);
+
+/** What a shortcut is about. Who and what to search are only for the superuser. */
+export const shortcutSubjectSchema = z.strictObject({
+  userId: z.string().min(1).max(64).optional(),
+  query: z.string().trim().min(2).max(60).optional(),
+  /** Where the next page starts. */
+  before: z.string().min(1).max(64).optional(),
+});
 
 export type Shortcut = z.infer<typeof shortcutSchema>;
+export type ShortcutSubject = z.infer<typeof shortcutSubjectSchema>;

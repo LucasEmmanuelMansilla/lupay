@@ -22,14 +22,25 @@ type Movement = BlockOf<'movement_detail'>['data']['movement'];
 
 const LUPAY = { kind: 'brand', brand: 'lupay' } as const;
 
-function describe({ kind, amount, note, counterparty }: Movement) {
+const ownVerbs = {
+  transfer: { sent: 'Enviaste', received: 'Recibiste' },
+  bill_payment: { sent: 'Pagaste', received: 'Pagaste' },
+  adjustment: { sent: 'Te descontaron', received: 'Te acreditaron' },
+  reversal: { sent: 'Se devolvió', received: 'Te devolvieron' },
+} as const;
+/** For who looks at the account of someone else. */
+const otherVerbs = {
+  transfer: { sent: 'Envió', received: 'Recibió' },
+  bill_payment: { sent: 'Pagó', received: 'Pagó' },
+  adjustment: { sent: 'Se le descontaron', received: 'Se le acreditaron' },
+  reversal: { sent: 'Se devolvió', received: 'Le devolvieron' },
+} as const;
+
+type Verbs = typeof ownVerbs | typeof otherVerbs;
+
+function describe({ kind, amount, note, counterparty }: Movement, verbs: Verbs = ownVerbs) {
   const isSent = splitMoney(amount).isNegative;
-  const verb = {
-    transfer: isSent ? 'Enviaste' : 'Recibiste',
-    bill_payment: 'Pagaste',
-    adjustment: isSent ? 'Te descontaron' : 'Te acreditaron',
-    reversal: isSent ? 'Se devolvió' : 'Te devolvieron',
-  }[kind];
+  const verb = verbs[kind][isSent ? 'sent' : 'received'];
   return {
     verb,
     direction: isSent ? ('sent' as const) : ('received' as const),
@@ -44,11 +55,18 @@ const unsigned = (movement: Movement) => ({
   amountMinor: movement.amount.amountMinor.replace('-', ''),
 });
 
-/** One movement of a list. It opens its detail. */
-export function MovementRow({ movement }: { readonly movement: Movement }) {
-  const { now, onAction } = useBlockEnvironment();
+function Line({
+  movement,
+  verbs,
+  onPress,
+}: {
+  readonly movement: Movement;
+  readonly verbs: Verbs;
+  readonly onPress?: () => void;
+}) {
+  const { now } = useBlockEnvironment();
   const { formatSigned, speak } = usePrivateMoney();
-  const { verb, direction, name, picture, about } = describe(movement);
+  const { verb, direction, name, picture, about } = describe(movement, verbs);
   const day = formatDay(movement.occurredAt, now());
   const spokenNote = movement.note ? `${movement.note}, ` : '';
   return (
@@ -59,12 +77,29 @@ export function MovementRow({ movement }: { readonly movement: Movement }) {
       amount={formatSigned(movement.amount)}
       isIncome={direction === 'received'}
       label={`${name}. ${verb} ${speak(unsigned(movement))}. ${spokenNote}${day}`}
+      onPress={onPress}
+    />
+  );
+}
+
+/** One movement of a list. It opens its detail. */
+export function MovementRow({ movement }: { readonly movement: Movement }) {
+  const { onAction } = useBlockEnvironment();
+  return (
+    <Line
+      movement={movement}
+      verbs={ownVerbs}
       onPress={() => {
         onAction({ type: 'open_detail', id: movement.id });
       }}
     />
   );
 }
+
+/** One movement of someone else, as the superuser sees it. */
+export const OtherMovementRow = ({ movement }: { readonly movement: Movement }) => (
+  <Line movement={movement} verbs={otherVerbs} />
+);
 
 export function MovementList({ block }: { readonly block: BlockOf<'movement_list'> }) {
   const { onAction } = useBlockEnvironment();

@@ -2,7 +2,6 @@ import type {
   ChatMessage,
   ChatRequest,
   ConversationResponse,
-  Shortcut,
   ShortcutRequest,
 } from '@lupay/contracts';
 import { err, ok, type Result } from '@lupay/domain';
@@ -13,7 +12,10 @@ import type { UseCases } from '../application/use-cases.ts';
 import { presentIntents } from '../presentation/wallet.ts';
 import type { AgentModel } from './agent-model.ts';
 import { createBlockPresenter } from './blocks.ts';
-import { createFinder, type Finder, type Finding, type ToolName } from './findings.ts';
+import { createAdminFinder } from './admin-findings.ts';
+import { ADMIN_INSTRUCTIONS } from './admin-instructions.ts';
+import { createAdminTools } from './admin-tools.ts';
+import { createFinder } from './findings.ts';
 import {
   assistantMessage,
   memorySize,
@@ -22,6 +24,8 @@ import {
   userMessage,
   withCurrentStatus,
 } from './history.ts';
+import { INSTRUCTIONS } from './instructions.ts';
+import { planAdminShortcut, planShortcut } from './shortcuts.ts';
 import { runTurn, type ChatChunk, type TurnResult } from './run-turn.ts';
 import { mentionsSecret } from './secrets.ts';
 import { createTools } from './tools.ts';
@@ -33,7 +37,7 @@ const SECRET_WARNING =
   'Borré tu mensaje porque parecía tener una clave o un código. No lo escribas acá ni se lo pases a nadie: LuPay nunca te lo va a pedir por el chat.';
 
 type AssistantDependencies = {
-  readonly useCases: Pick<UseCases, 'queries' | 'conversations' | 'intents'>;
+  readonly useCases: Pick<UseCases, 'queries' | 'adminQueries' | 'conversations' | 'intents'>;
   /** Null when the server runs without a model: the shortcuts still work. */
   readonly agentModel: AgentModel | null;
   readonly budget: { readonly personMicros: bigint; readonly everyoneMicros: bigint };
@@ -56,69 +60,35 @@ type AssistantDependencies = {
 
 type Failure = { readonly code: string };
 
-type ShortcutPlan = {
-  /** What the person would have written. */
-  readonly text: string;
-  readonly toolName: ToolName;
-  readonly input: object;
-  readonly find: (finder: Finder) => Promise<Finding>;
-};
-
-const FIRST_PAGE = { limit: 10, before: null };
-
-const SHORTCUTS: Readonly<Record<Shortcut, ShortcutPlan>> = {
-  balance: {
-    text: 'Mostrame mi saldo',
-    toolName: 'getBalance',
-    input: {},
-    find: (finder) => finder.getBalance(),
-  },
-  movements: {
-    text: 'Mostrame mis movimientos',
-    toolName: 'listMovements',
-    input: FIRST_PAGE,
-    find: (finder) => finder.listMovements(FIRST_PAGE),
-  },
-  bills: {
-    text: 'Mostrame mis facturas',
-    toolName: 'listBills',
-    input: {},
-    find: (finder) => finder.listBills(),
-  },
-  account: {
-    text: 'Mostrame los datos de mi cuenta',
-    toolName: 'getAccountData',
-    input: {},
-    find: (finder) => finder.getAccountData(),
-  },
-  limits: {
-    text: 'Mostrame mis límites',
-    toolName: 'getLimits',
-    input: {},
-    find: (finder) => finder.getLimits(),
-  },
-};
-
 const actorOf = ({ userId }: Session): Actor => ({ userId, channel: 'agent' });
 
 /** The conversation of a person with the agent, and the shortcuts that do not need it. */
 export function createAssistant(deps: AssistantDependencies) {
   const { agentModel, budget, newId, now, log } = deps;
-  const { conversations, queries, intents } = deps.useCases;
+  const { conversations, queries, adminQueries, intents } = deps.useCases;
   const present = createBlockPresenter({ newId, now });
   const lock = createTurnLock();
 
-  const finderFor = (actor: Actor, conversationId: string) =>
-    createFinder(
-      {
-        queries,
-        prepare: intents.prepare,
-        present,
-        allowSearch: deps.allowSearch,
-        reportFailure: log.failure,
-      },
-      { actor, conversationId },
-    );
+  /** What this session can ask for. It depends only on its role, which the server knows. */
+  function kitFor({ role }: Session, actor: Actor, conversationId: string) {
+    const common = { prepare: intents.prepare, present, reportFailure: log.failure };
+    const context = { actor, conversationId };
+    if (role === 'superuser') {
+      const finder = createAdminFinder({ ...common, queries: adminQueries }, context);
+      return {
+        instructions: ADMIN_INSTRUCTIONS,
+        tools: createAdminTools(finder),
+        plan: (request: ShortcutRequest) => planAdminShortcut(finder, request),
+      };
+    }
+    const { allowSearch } = deps;
+    const finder = createFinder({ ...common, queries, allowSearch }, context);
+    return {
+      instructions: INSTRUCTIONS,
+      tools: createTools(finder),
+      plan: (request: ShortcutRequest) => planShortcut(finder, request),
+    };
+  }
 
   async function save(
     actor: Actor,
@@ -142,18 +112,21 @@ export function createAssistant(deps: AssistantDependencies) {
   }
 
   async function answer(
-    actor: Actor,
+    session: Session,
     conversationId: string,
     model: AgentModel,
     messages: ModelMessage[],
     write: (chunk: ChatChunk) => void,
     signal: AbortSignal,
   ): Promise<void> {
+    const actor = actorOf(session);
+    const { instructions, tools } = kitFor(session, actor, conversationId);
     const startedAt = now();
     const result = await runTurn({
       agentModel: model,
       messages,
-      tools: createTools(finderFor(actor, conversationId)),
+      instructions,
+      tools,
       present,
       write,
       signal,
@@ -289,7 +262,7 @@ export function createAssistant(deps: AssistantDependencies) {
         const messages = toModelMessages(known);
         return ok(
           streamMessage(
-            (write, ended) => answer(actor, conversationId, agentModel, messages, write, ended),
+            (write, ended) => answer(session, conversationId, agentModel, messages, write, ended),
             signal,
             leave,
           ),
@@ -303,9 +276,14 @@ export function createAssistant(deps: AssistantDependencies) {
     /** The same answer the agent would give, without the model. The model remembers it as its own. */
     async runShortcut(
       session: Session,
-      { conversationId, shortcut }: ShortcutRequest,
+      request: ShortcutRequest,
     ): Promise<Result<ChatMessage[], Failure>> {
       const actor = actorOf(session);
+      const { conversationId } = request;
+      const plan = kitFor(session, actor, conversationId).plan(request);
+      if (!plan) {
+        return err({ code: 'INVALID_REQUEST' }); // It is of the other role, or something is missing.
+      }
       const own = await conversations.read(actor, { conversationId });
       if (!own.ok) {
         return own;
@@ -318,8 +296,8 @@ export function createAssistant(deps: AssistantDependencies) {
         return err({ code: 'AGENT_BUSY' });
       }
       try {
-        const { text, toolName, input, find } = SHORTCUTS[shortcut];
-        const { block, forModel } = await find(finderFor(actor, conversationId));
+        const { text, toolName, input, find } = plan;
+        const { block, forModel } = await find();
         const shown = block ?? present.error('INTERNAL_ERROR');
         const call = { toolCallId: `shortcut_${newId().replaceAll('-', '')}`, toolName };
         const memory: ModelMessage[] = [

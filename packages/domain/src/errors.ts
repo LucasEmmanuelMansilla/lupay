@@ -2,6 +2,7 @@ import type { RestrictionScope } from './capability.ts';
 import type { Money } from './money.ts';
 
 type DomainErrorCode =
+  | 'ACCOUNT_EMPTY'
   | 'ACCOUNT_IS_OWN'
   | 'ACCOUNT_NOT_FOUND'
   | 'ADJUSTMENT_LIMIT_EXCEEDED'
@@ -17,6 +18,8 @@ type DomainErrorCode =
   | 'DEVICE_NOT_RECOGNIZED'
   | 'IDEMPOTENCY_CONFLICT'
   | 'IDENTIFIER_RETIRED'
+  | 'IDENTIFIER_TAKEN'
+  | 'IDENTIFIER_UNCHANGED'
   | 'INTENT_CONTENT_MISMATCH'
   | 'INTENT_EXPIRED'
   | 'INTENT_NOT_FOUND'
@@ -26,6 +29,7 @@ type DomainErrorCode =
   | 'INVALID_BILL'
   | 'INVALID_DATE'
   | 'INVALID_EXPIRATION'
+  | 'INVALID_IDENTIFIER'
   | 'INVALID_NOTE'
   | 'MOVEMENT_NOT_FOUND'
   | 'PASSWORD_INCORRECT'
@@ -36,10 +40,12 @@ type DomainErrorCode =
   | 'RECIPIENT_NOT_FOUND'
   | 'RESTRICTION_NOT_ACTIVE'
   | 'REVERSAL_MISMATCH'
+  | 'SUPERUSER_ONLY'
   | 'TRANSACTION_ALREADY_EXISTS'
   | 'TRANSACTION_ALREADY_REVERSED'
   | 'TRANSACTION_NOT_FOUND'
-  | 'TRANSACTION_UNBALANCED';
+  | 'TRANSACTION_UNBALANCED'
+  | 'USER_NOT_FOUND';
 
 /** Stable codes: the app translates them and the agent receives them as data. */
 export type DomainError =

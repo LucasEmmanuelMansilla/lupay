@@ -50,6 +50,11 @@ export const blockCopy: Readonly<
     failed: 'No pudimos ver tus límites',
     retry: 'Mostrame mis límites',
   },
+  activity_list: {
+    loading: 'Buscando la actividad de tu cuenta',
+    failed: 'No pudimos ver la actividad de tu cuenta',
+    retry: 'Mostrame la actividad de mi cuenta',
+  },
   restriction_notice: {
     loading: 'Revisando tu cuenta',
     failed: 'No pudimos revisar tu cuenta',
@@ -75,6 +80,16 @@ export const blockCopy: Readonly<
     failed: 'No pudimos ver la actividad',
     retry: 'Mostrame la actividad',
   },
+  admin_movement_list: {
+    loading: 'Buscando sus movimientos',
+    failed: 'No pudimos ver sus movimientos',
+    retry: 'Mostrame las personas',
+  },
+  account_notice: {
+    loading: 'Revisando tu cuenta',
+    failed: 'No pudimos revisar tu cuenta',
+    retry: 'Mostrame los datos de mi cuenta',
+  },
 };
 
 /** The blocks that can be asked for again without the agent. */
@@ -86,6 +101,11 @@ export const blockShortcuts: Readonly<Partial<Record<BlockType, Shortcut>>> = {
   bill_list: 'bills',
   receipt: 'movements',
   limits: 'limits',
+  activity_list: 'activity',
+  admin_user: 'admin_people',
+  admin_user_list: 'admin_people',
+  admin_movement_list: 'admin_people',
+  admin_activity: 'admin_activity',
 };
 
 const RECEIVING = 'Podés recibir dinero y ver tus movimientos.';
@@ -169,7 +189,7 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
   ],
   [
     'ALIAS_UNCHANGED',
-    { title: 'Ese ya es tu alias', help: 'Si querés cambiarlo, elegí uno distinto.' },
+    { title: 'Ese ya es el alias actual', help: 'Si querés cambiarlo, elegí uno distinto.' },
   ],
   ['BILL_NOT_FOUND', { title: 'No encontramos esa factura', help: 'Mirá la lista de facturas.' }],
   [
@@ -207,7 +227,7 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
     { title: 'Esa no es tu contraseña', help: 'Es la que usás para ingresar a LuPay.' },
   ],
   ['TOO_MANY_ATTEMPTS', { title: 'Fueron muchos intentos', help: 'Esperá unos minutos.' }],
-  ['ACCOUNT_IS_OWN', { title: 'Esa cuenta es tuya', help: 'Elegí otra cuenta de destino.' }],
+  ['ACCOUNT_IS_OWN', { title: 'Esa cuenta es tuya', help: 'Elegí otra cuenta.' }],
   [
     'AGENT_UNAVAILABLE',
     {
@@ -247,6 +267,43 @@ const errorCopy: ReadonlyMap<string, ErrorCopy | ((amount: string) => ErrorCopy)
       title: 'Esta conversación ya es muy larga',
       help: 'Empezá una nueva. Tus movimientos y tus datos no cambian.',
     },
+  ],
+  ['ACCOUNT_EMPTY', { title: 'Esa cuenta ya está en cero', help: 'No hay dinero para quitar.' }],
+  [
+    'ADJUSTMENT_LIMIT_EXCEEDED',
+    { title: 'El ajuste supera el límite', help: 'Podés ajustar hasta $ 10.000.000 por vez.' },
+  ],
+  [
+    'REASON_REQUIRED',
+    { title: 'Falta el motivo', help: 'Contá por qué hacés el cambio. Queda en la actividad.' },
+  ],
+  [
+    'USER_NOT_FOUND',
+    { title: 'No encontramos a esa persona', help: 'Buscala por su nombre, alias, CVU o CBU.' },
+  ],
+  [
+    'IDENTIFIER_TAKEN',
+    { title: 'Ese CVU o CBU ya lo usa otra cuenta', help: 'Ingresá otro o pedime que lo genere.' },
+  ],
+  [
+    'IDENTIFIER_UNCHANGED',
+    { title: 'Esa cuenta ya tiene ese CVU o CBU', help: 'Si querés cambiarlo, elegí otro.' },
+  ],
+  [
+    'INVALID_IDENTIFIER',
+    { title: 'Ese CVU o CBU no es válido', help: 'Revisá que los 22 números estén bien copiados.' },
+  ],
+  [
+    'INVALID_EXPIRATION',
+    { title: 'Esa fecha de fin no sirve', help: 'Elegí una fecha que todavía no haya pasado.' },
+  ],
+  [
+    'RESTRICTION_NOT_ACTIVE',
+    { title: 'Ese bloqueo ya terminó', help: 'No hace falta levantarlo.' },
+  ],
+  [
+    'SUPERUSER_ONLY',
+    { title: 'Tu cuenta no puede hacer eso', help: 'Es solo para quienes administran LuPay.' },
   ],
   ['NETWORK', { title: 'No hay conexión con LuPay', help: 'Revisá tu internet y probá de nuevo.' }],
 ]);

@@ -9,8 +9,9 @@ import {
 import type { AgentUsage } from '../application/ports.ts';
 import type { AgentModel } from './agent-model.ts';
 import type { BlockPresenter } from './blocks.ts';
-import { INSTRUCTIONS } from './instructions.ts';
-import { progressOf, type createTools } from './tools.ts';
+import type { createAdminTools } from './admin-tools.ts';
+import { progressOf } from './progress.ts';
+import type { createTools } from './tools.ts';
 
 export type ChatChunk = UIMessageChunk<never, { block: unknown; progress: ChatProgress }>;
 
@@ -37,7 +38,9 @@ export type TurnResult = {
 type TurnOptions = {
   readonly agentModel: AgentModel;
   readonly messages: ModelMessage[];
-  readonly tools: ReturnType<typeof createTools>;
+  /** The ones of the role of the session. The other ones are not even mentioned to the model. */
+  readonly instructions: string;
+  readonly tools: Partial<ReturnType<typeof createTools> & ReturnType<typeof createAdminTools>>;
   readonly present: BlockPresenter;
   readonly write: (chunk: ChatChunk) => void;
   /** The person stopped the answer or left. */
@@ -51,7 +54,7 @@ const NOTICES: Readonly<Partial<Record<Ending, string>>> = {
   failed: 'AGENT_UNAVAILABLE',
 };
 
-function createMeter({ costMicros }: AgentModel) {
+function createMeter({ costMicros }: AgentModel, instructions: string) {
   const total = { inputTokens: 0n, cachedInputTokens: 0n, outputTokens: 0n, costMicros: 0n };
   const add = (input: number, cached: number, written: number, output: number) => {
     const usage = {
@@ -76,7 +79,7 @@ function createMeter({ costMicros }: AgentModel) {
     },
     /** A step that was cut is charged as well, but nobody says how much: this is an estimate. */
     unfinishedStep: (messages: readonly ModelMessage[]) => {
-      const size = INSTRUCTIONS.length + JSON.stringify(messages).length;
+      const size = instructions.length + JSON.stringify(messages).length;
       add(Math.ceil(size / CHARACTERS_PER_TOKEN), 0, 0, UNFINISHED_OUTPUT_TOKENS);
     },
   };
@@ -131,7 +134,7 @@ async function runLoop(
   transcript: Transcript,
   meter: ReturnType<typeof createMeter>,
 ) {
-  const { agentModel, messages, tools, write, signal } = options;
+  const { agentModel, messages, instructions, tools, write, signal } = options;
   const memory: ModelMessage[] = [];
   let ending: Ending = 'failed';
   let isRejectedOutput = false;
@@ -141,7 +144,7 @@ async function runLoop(
     model: agentModel.model,
     instructions: {
       role: 'system',
-      content: INSTRUCTIONS,
+      content: instructions,
       providerOptions: agentModel.instructionsOptions,
     },
     // Only this server writes system messages: the history never comes from the app (INV-8).
@@ -243,7 +246,7 @@ function hasEveryResult(messages: readonly ModelMessage[]): boolean {
 export async function runTurn(options: TurnOptions): Promise<TurnResult> {
   const { present, write } = options;
   const transcript = createTranscript(write);
-  const meter = createMeter(options.agentModel);
+  const meter = createMeter(options.agentModel, options.instructions);
   write({ type: 'start-step' });
   let pass = await runLoop(options, transcript, meter);
   if (pass.isRejectedOutput && pass.ending !== 'stopped') {

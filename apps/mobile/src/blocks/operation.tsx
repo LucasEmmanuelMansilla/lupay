@@ -1,20 +1,26 @@
 import type { Money, Operation } from '@lupay/contracts';
-import { StyleSheet, View } from 'react-native';
 import { Facts, type Fact } from '../ui/facts';
 import { capitalize, formatDue, formatMoney, formatPeriod, speakMoney } from '../ui/format';
-import { IconBadge } from '../ui/icon';
 import { Hint } from '../ui/notice';
-import { Text } from '../ui/text';
-import { size, space } from '../ui/theme/tokens';
+import { size } from '../ui/theme/tokens';
+import {
+  adminCommandOf,
+  AdminOperationDetails,
+  AdminOperationSummary,
+  type AdminOperation,
+} from './admin-operation';
 import { Avatar } from './avatar';
+import { Change } from './change';
 import { usePrivateMoney } from './environment';
 import { identifierFact } from './identifier-fact';
+import type { Stage } from './stage';
 import { Summary } from './summary';
 
-type Stage = 'before' | 'after' | 'off';
+/** What a person does with their own account. */
+type OwnOperation = Exclude<Operation, AdminOperation>;
 
 const verbs: Readonly<
-  Record<Operation['kind'], Readonly<Record<'command' | 'before' | 'after', string>>>
+  Record<OwnOperation['kind'], Readonly<Record<'command' | 'before' | 'after', string>>>
 > = {
   transfer: { command: 'Enviar', before: 'Vas a enviar', after: 'Enviaste' },
   bill_payment: { command: 'Pagar', before: 'Vas a pagar', after: 'Pagaste' },
@@ -33,6 +39,9 @@ function describeChangesLeft(count: number): string {
 }
 
 export function commandOf(operation: Operation): string {
+  if ('target' in operation) {
+    return adminCommandOf(operation);
+  }
   const verb = verbs[operation.kind].command;
   return operation.kind === 'alias_change' ? verb : `${verb} ${formatMoney(operation.amount)}`;
 }
@@ -45,18 +54,13 @@ export function OperationSummary({
   readonly operation: Operation;
   readonly stage: Stage;
 }) {
+  if ('target' in operation) {
+    return <AdminOperationSummary operation={operation} stage={stage} />;
+  }
   const verb = verbs[operation.kind][stage === 'after' ? 'after' : 'before'];
   if (operation.kind === 'alias_change') {
     return (
-      <View style={styles.alias}>
-        <IconBadge name="account" tone="primary" dimension={size.avatarLarge} />
-        <Text color="soft" align="center">
-          {verb}
-        </Text>
-        <Text variant="title" color={stage === 'off' ? 'soft' : 'ink'} align="center">
-          {operation.nextAlias}
-        </Text>
-      </View>
+      <Change icon="account" verb={verb} value={operation.nextAlias} isOff={stage === 'off'} />
     );
   }
   const { picture, name } =
@@ -75,38 +79,49 @@ export function OperationSummary({
   );
 }
 
-/** The balance is left out of a receipt: people share it. */
+/** The balance is left out once it is done: people share the receipts. */
 export function OperationDetails({
   operation,
   now,
-  showsBalance,
+  isPending,
   firstFacts = [],
 }: {
   readonly operation: Operation;
   readonly firstFacts?: readonly Fact[];
   readonly now: number;
-  readonly showsBalance: boolean;
+  /** While it still waits for a confirmation. */
+  readonly isPending: boolean;
 }) {
   const { format, speak } = usePrivateMoney();
   const balanceFacts = (before: Money, after: Money): Fact[] =>
-    showsBalance
+    isPending
       ? [
           { name: 'Tu saldo ahora', value: format(before), spoken: speak(before) },
           { name: 'Te van a quedar', value: format(after), spoken: speak(after) },
         ]
       : [];
+  if ('target' in operation) {
+    return (
+      <AdminOperationDetails
+        operation={operation}
+        now={now}
+        isPending={isPending}
+        firstFacts={firstFacts}
+      />
+    );
+  }
   switch (operation.kind) {
     case 'transfer': {
       const { recipient, note } = operation;
       const { alias, identifier } = recipient;
       return (
         <>
-          {showsBalance && recipient.isNew ? (
+          {isPending && recipient.isNew ? (
             <Hint title="Es la primera vez que le enviás">
               Revisá que el nombre sea el de la persona que esperás.
             </Hint>
           ) : null}
-          {showsBalance && recipient.hasRecentAlias ? (
+          {isPending && recipient.hasRecentAlias ? (
             <Hint title="Cambió su alias hace poco">
               Hace menos de 48 horas. Si tenés dudas, preguntale antes de enviar.
             </Hint>
@@ -151,7 +166,7 @@ export function OperationDetails({
         <Facts
           facts={[
             ...firstFacts,
-            { name: showsBalance ? 'Alias actual' : 'Antes', value: operation.currentAlias },
+            { name: isPending ? 'Alias actual' : 'Antes', value: operation.currentAlias },
             {
               name: 'Este año',
               value: describeChangesLeft(operation.changesLeftThisYear),
@@ -161,7 +176,3 @@ export function OperationDetails({
       );
   }
 }
-
-const styles = StyleSheet.create({
-  alias: { alignItems: 'center', gap: space.xs, paddingVertical: space.sm },
-});

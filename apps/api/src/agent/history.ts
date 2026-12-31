@@ -1,13 +1,17 @@
 import {
+  serverEventSchema,
   uiBlockSchema,
   type ChatMessage,
   type ChatPart,
   type IntentsResponse,
+  type RestrictionScope,
 } from '@lupay/contracts';
+import { Money } from '@lupay/domain';
 import { modelMessageSchema, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import type { Outcome } from '../application/confirm-intent.ts';
-import type { StoredMessage } from '../application/ports.ts';
+import type { AccountNews, StoredMessage } from '../application/ports.ts';
+import { presentNews } from '../presentation/admin.ts';
 import type { BlockPresenter } from './blocks.ts';
 
 const userContent = z.object({ text: z.string() });
@@ -28,9 +32,13 @@ const assistantContent = z.object({
   model: z.string().nullable(),
 });
 
+/** What the app shows about something that happened outside the conversation. */
+const shownBlock = z.object({ id: z.string(), data: z.unknown() }).nullable();
+
 /** What happened outside the conversation. The model learns about it with the next question. */
-const systemContent = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('alias_changed'), alias: z.string() }),
+const systemContent = z.union([
+  // The older messages have no block.
+  serverEventSchema.and(z.object({ block: shownBlock.default(null) })),
   z.object({
     type: z.literal('intent_outcome'),
     intentId: z.string(),
@@ -38,7 +46,7 @@ const systemContent = z.discriminatedUnion('type', [
     /** Why it failed. */
     code: z.string().nullable(),
     /** What the app shows: the receipt or the problem. */
-    block: z.object({ id: z.string(), data: z.unknown() }).nullable(),
+    block: shownBlock,
   }),
 ]);
 
@@ -79,9 +87,19 @@ export function outcomeMessage(outcome: Outcome, present: BlockPresenter): News 
   };
 }
 
-function toOutcome({ id, content }: StoredMessage): ChatMessage[] {
+/** When LuPay did it, the person sees a notice. When they did it, only the model needs to know. */
+export function newsMessage(
+  news: AccountNews,
+  { isNotice }: { readonly isNotice: boolean },
+  present: BlockPresenter,
+): News {
+  const shown = isNotice ? present.notice(news) : null;
+  return { ...presentNews(news), block: shown && { id: shown.id, data: shown } };
+}
+
+function toNotice({ id, content }: StoredMessage): ChatMessage[] {
   const news = systemContent.parse(content);
-  return news.type === 'intent_outcome' && news.block
+  return news.block
     ? [{ id: id.toString(), role: 'assistant', parts: [{ type: 'data-block', ...news.block }] }]
     : [];
 }
@@ -111,7 +129,7 @@ export function toChatMessages(rows: readonly StoredMessage[]): ChatMessage[] {
         isAnswering = false;
         break;
       case 'system':
-        (isAnswering ? waiting : shown).push(...toOutcome(row));
+        (isAnswering ? waiting : shown).push(...toNotice(row));
         break;
     }
   }
@@ -158,6 +176,38 @@ function describeOutcome({ intentId, status, code }: Extract<News, { type: 'inte
   }
 }
 
+const SCOPE_NAMES: Readonly<Record<RestrictionScope, string>> = {
+  transfers: 'enviar dinero',
+  bill_payments: 'pagar servicios',
+  alias_change: 'cambiar el alias',
+  login: 'ingresar',
+  all: 'operar',
+};
+
+/** What LuPay did to the account. It never says why: the person has no way to know it. */
+function describeNews(item: News): string {
+  switch (item.type) {
+    case 'identifier_changed':
+      return ` LuPay cambió el ${item.identifier.kind.toUpperCase()} de la cuenta: ahora termina en ${item.identifier.value.slice(-4)}.`;
+    case 'balance_adjusted': {
+      const { amountMinor } = item.amount;
+      const verb = amountMinor.startsWith('-') ? 'quitó' : 'agregó';
+      const amount = Money.ofMinor(BigInt(amountMinor.replace('-', ''))).toDecimal();
+      return ` LuPay ${verb} ${amount} pesos en la cuenta.`;
+    }
+    case 'restriction_added': {
+      const end =
+        item.expiresAt === null ? '' : ` hasta el ${clock.format(new Date(item.expiresAt))}`;
+      return ` LuPay bloqueó ${SCOPE_NAMES[item.scope]}${end}. Lo que esperaba confirmación para eso se canceló.`;
+    }
+    case 'restriction_lifted':
+      return ` LuPay levantó el bloqueo para ${SCOPE_NAMES[item.scope]}.`;
+    case 'alias_changed':
+    case 'intent_outcome':
+      return '';
+  }
+}
+
 /** Never change the text of what already exists: the model saw it, and its memory only grows. */
 function describeContext(at: number, news: readonly News[]): string {
   const alias = news.findLast((item) => item.type === 'alias_changed')?.alias;
@@ -167,7 +217,7 @@ function describeContext(at: number, news: readonly News[]): string {
   const outcomes = news.flatMap((item) =>
     item.type === 'intent_outcome' ? [describeOutcome(item)] : [],
   );
-  return `Contexto de LuPay. Fecha y hora en Argentina: ${clock.format(at)}.${aliasNews}${outcomes.join('')}`;
+  return `Contexto de LuPay. Fecha y hora en Argentina: ${clock.format(at)}.${aliasNews}${news.map(describeNews).join('')}${outcomes.join('')}`;
 }
 
 /**

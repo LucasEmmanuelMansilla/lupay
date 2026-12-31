@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { BlockType } from './blocks.ts';
-import { shortcutSchema } from './common.ts';
+import { shortcutSchema, shortcutSubjectSchema } from './common.ts';
 
 export { shortcutSchema };
 
@@ -15,7 +15,7 @@ export const chatRequestSchema = z.strictObject({
   text: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
 });
 
-export const shortcutRequestSchema = z.strictObject({
+export const shortcutRequestSchema = shortcutSubjectSchema.extend({
   conversationId: z.uuid(),
   shortcut: shortcutSchema,
 });
@@ -51,6 +51,6 @@ export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type ChatPart = z.infer<typeof partSchema>;
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type ConversationResponse = z.infer<typeof conversationResponseSchema>;
-export type { Shortcut } from './common.ts';
+export type { Shortcut, ShortcutSubject } from './common.ts';
 export type ShortcutRequest = z.infer<typeof shortcutRequestSchema>;
 export type ShortcutResponse = z.infer<typeof shortcutResponseSchema>;
