@@ -1,33 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-/** Follows one of the accessibility settings of the phone. */
-function useSetting(
+/** Follows one of the accessibility settings of the phone, once for the whole app. */
+function createSetting(
   ask: () => Promise<boolean>,
   event: 'reduceMotionChanged' | 'screenReaderChanged',
 ) {
-  const [isOn, setIsOn] = useState(false);
-  useEffect(() => {
-    let isMounted = true;
-    void ask().then((value) => {
-      if (isMounted) {
-        setIsOn(value);
-      }
-    });
-    const subscription = AccessibilityInfo.addEventListener(event, setIsOn);
+  let isOn = false;
+  let isFollowing = false;
+  const listeners = new Set<() => void>();
+  const update = (value: boolean) => {
+    isOn = value;
+    for (const notify of listeners) {
+      notify();
+    }
+  };
+  const subscribe = (notify: () => void) => {
+    listeners.add(notify);
+    if (!isFollowing) {
+      isFollowing = true;
+      AccessibilityInfo.addEventListener(event, update);
+      void ask().then(update);
+    }
     return () => {
-      isMounted = false;
-      subscription.remove();
+      listeners.delete(notify);
     };
-  }, [ask, event]);
-  return isOn;
+  };
+  return () => useSyncExternalStore(subscribe, () => isOn);
 }
 
-const askReducedMotion = () => AccessibilityInfo.isReduceMotionEnabled();
-const askScreenReader = () => AccessibilityInfo.isScreenReaderEnabled();
-
 /** Whether the person asked the phone for less movement. */
-export const useReducedMotion = () => useSetting(askReducedMotion, 'reduceMotionChanged');
+export const useReducedMotion = createSetting(
+  () => AccessibilityInfo.isReduceMotionEnabled(),
+  'reduceMotionChanged',
+);
 
 /** Whether TalkBack or VoiceOver is reading the screen. */
-export const useScreenReader = () => useSetting(askScreenReader, 'screenReaderChanged');
+export const useScreenReader = createSetting(
+  () => AccessibilityInfo.isScreenReaderEnabled(),
+  'screenReaderChanged',
+);

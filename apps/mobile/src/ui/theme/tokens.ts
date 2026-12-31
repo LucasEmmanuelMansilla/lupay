@@ -6,6 +6,7 @@ export type Palette = Readonly<
     | 'surface'
     | 'raised'
     | 'line'
+    | 'outline'
     | 'ink'
     | 'soft'
     | 'primary'
@@ -25,6 +26,7 @@ export const palettes: Readonly<Record<'light' | 'dark', Palette>> = {
     surface: '#FFFFFF',
     raised: '#EDF0F4',
     line: '#E1E5EB',
+    outline: '#7A8496',
     ink: '#14171F',
     soft: '#586072',
     primary: '#1D4ED8',
@@ -40,6 +42,7 @@ export const palettes: Readonly<Record<'light' | 'dark', Palette>> = {
     surface: '#181C23',
     raised: '#252A33',
     line: '#2C323D',
+    outline: '#6F7A8C',
     ink: '#F2F4F7',
     soft: '#A6AEBD',
     primary: '#9DB9FF',
@@ -85,6 +88,9 @@ export const duration = { appear: 220 } as const;
 
 /** Widths in em of the bold face with tabular digits, measured from the font file. */
 export const amountWidths = { digit: 0.64, narrow: 0.26 } as const;
+
+/** The field to write stops growing here, so that the conversation still fits above it. */
+export const COMPOSER_MAX_SCALE = 1.5;
 
 /** From this text scale on, what was side by side goes one below the other. */
 export const STACK_FROM_SCALE = 1.3;

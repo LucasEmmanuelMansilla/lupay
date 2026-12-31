@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { ApiError } from '../api/api';
 import { ApiProvider } from '../api/api-context';
 import { createDeviceApi } from '../api/device-api';
+import { useReducedMotion } from '../ui/accessibility-settings';
 
 const MAX_RETRIES = 2;
 
@@ -22,6 +23,7 @@ const createClient = () =>
 export default function RootLayout() {
   const [api] = useState(createDeviceApi);
   const [queryClient] = useState(createClient);
+  useReducedMotion(); // The phone takes a moment to answer: asked here, the first animation knows.
 
   useEffect(() => {
     void api.session.restore();

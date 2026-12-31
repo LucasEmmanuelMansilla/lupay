@@ -38,8 +38,13 @@ export function HomeScreen({
   const [startError, setStartError] = useState<string | null>(null);
   const me = useQuery(queries.me);
   const pinTitle = me.data?.hasPin ? 'Cambiar mi PIN' : 'Elegir mi PIN';
-  const conversation = useQuery({ ...queries.conversation, enabled: me.isSuccess });
+  const conversation = useQuery(queries.conversation);
   const error = me.error ?? conversation.error;
+
+  const trouble = describeError(error instanceof ApiError ? error.code : '', null, {
+    title: 'No pudimos abrir tu cuenta',
+    help: 'Probá de nuevo en un rato.',
+  });
 
   const signOut = () => {
     void api.session.signOut();
@@ -99,17 +104,21 @@ export function HomeScreen({
             <Notice
               icon="alert"
               tone="warning"
-              title={describeError(error instanceof ApiError ? error.code : '', null).title}
+              title={trouble.title}
               command={
                 <Button
                   title="Reintentar"
                   onPress={() => {
-                    void (me.isError ? me.refetch() : conversation.refetch());
+                    for (const query of [me, conversation]) {
+                      if (query.isError) {
+                        void query.refetch();
+                      }
+                    }
                   }}
                 />
               }
             >
-              Tu dinero está bien.
+              {`${trouble.help} Tu dinero está bien.`}
             </Notice>
             <TextCommand title="Salir de LuPay" onPress={signOut} />
           </View>
@@ -129,7 +138,7 @@ export function HomeScreen({
           <Card isPadded={false}>
             <Row
               title="Empezar otra conversación"
-              detail="Esta queda guardada"
+              detail="Empieza de cero. Tus movimientos no cambian"
               label="Empezar otra conversación"
               onPress={onStartAgain}
             />

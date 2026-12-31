@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatPeriod,
   formatSignedMoney,
+  speakCountdown,
   speakMoney,
 } from './format';
 
@@ -59,4 +60,8 @@ test('says periods and countdowns', () => {
   expect(formatCountdown(300_000)).toBe('5 min 0 s');
   expect(formatCountdown(59_001)).toBe('1 min 0 s');
   expect(formatCountdown(-5)).toBe('0 s');
+  expect(speakCountdown(272_000)).toBe('4 minutos y 32 segundos');
+  expect(speakCountdown(61_000)).toBe('1 minuto y 1 segundo');
+  expect(speakCountdown(120_000)).toBe('2 minutos');
+  expect(speakCountdown(0)).toBe('0 segundos');
 });

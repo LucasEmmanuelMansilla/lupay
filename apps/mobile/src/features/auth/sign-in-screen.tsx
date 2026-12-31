@@ -116,7 +116,11 @@ export function SignInScreen() {
               <Hint title={problem.title}>{problem.help}</Hint>
             </View>
           ) : null}
-          <Button title={isSending ? 'Ingresando' : 'Ingresar'} onPress={submit} />
+          <Button
+            title={isSending ? 'Ingresando' : 'Ingresar'}
+            isBusy={isSending}
+            onPress={submit}
+          />
         </Card>
       </ScrollView>
     </KeyboardAvoidingView>

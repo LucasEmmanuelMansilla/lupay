@@ -1,5 +1,6 @@
 import { uiBlockSchema, type BlockAction, type BlockType, type Picture } from '@lupay/contracts';
 import { render, screen, userEvent } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { GALLERY_NOW, samplesOf, unknownSample } from '../gallery/samples';
 import { ThemeOverrides } from '../ui/theme/theme';
 import { Avatar } from './avatar';
@@ -121,6 +122,37 @@ describe('a confirmation', () => {
     advance(5 * 60 * 1000);
     expect(await screen.findByText('Se venció sin confirmar')).toBeOnTheScreen();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  test('says in words how much time is left, and warns before it ends', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    announce.mockClear();
+    const { element, advance } = setUp(sample('intent_confirmation', 'Envío'));
+    await render(element);
+    expect(screen.getByLabelText('Tenés 5 minutos para confirmar.')).toBeOnTheScreen();
+    expect(announce).not.toHaveBeenCalled();
+    advance(4 * 60 * 1000);
+    expect(await screen.findByLabelText('Tenés 1 minuto para confirmar.')).toBeOnTheScreen();
+    expect(announce).toHaveBeenLastCalledWith('Queda menos de un minuto para confirmar.');
+    advance(60 * 1000);
+    expect(await screen.findByText('Se venció sin confirmar')).toBeOnTheScreen();
+    expect(announce).toHaveBeenLastCalledWith(
+      'La operación se venció sin confirmar. No se movió dinero.',
+    );
+    expect(announce).toHaveBeenCalledTimes(2);
+  });
+
+  test('one that was already closed announces nothing', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    announce.mockClear();
+    await render(setUp(sample('intent_confirmation', 'Vencida')).element);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  test('its numbers are read digit by digit', async () => {
+    await render(setUp(sample('intent_confirmation', 'Envío')).element);
+    expect(screen.getByLabelText('Número: 0 0 0 0 0 0 0 0 0 1 0 1')).toBeOnTheScreen();
+    expect(screen.getByLabelText('CUIT: terminado en 1 0')).toBeOnTheScreen();
   });
 
   test('warns about a new recipient and a recent alias', async () => {

@@ -25,7 +25,7 @@ export function BillList({ block }: { readonly block: BlockOf<'bill_list'> }) {
   if (bills.length === 0) {
     return (
       <Notice icon="empty" title="No tenés facturas">
-        Cuando llegue una, te avisamos acá.
+        Cuando llegue una, la vas a ver acá.
       </Notice>
     );
   }

@@ -4,9 +4,19 @@ import { duration, space } from './theme/tokens';
 import { useReducedMotion } from './accessibility-settings';
 
 /** Something new appears: a short fade and a minimal shift upwards, once. */
-export function Entrance({ children }: { readonly children: ReactNode }) {
+export function Entrance({
+  isNew = true,
+  isStill = false,
+  children,
+}: {
+  /** False for what was already there: it is drawn in its place. */
+  readonly isNew?: boolean;
+  /** Only the fade, for something inside a card that is being read. */
+  readonly isStill?: boolean;
+  readonly children: ReactNode;
+}) {
   const isReduced = useReducedMotion();
-  const [progress] = useState(() => new Animated.Value(0));
+  const [progress] = useState(() => new Animated.Value(isNew ? 0 : 1));
   useEffect(() => {
     const animation = Animated.timing(progress, {
       toValue: 1,
@@ -22,7 +32,10 @@ export function Entrance({ children }: { readonly children: ReactNode }) {
   const shift = progress.interpolate({ inputRange: [0, 1], outputRange: [space.sm, 0] });
   return (
     <Animated.View
-      style={{ opacity: progress, transform: isReduced ? [] : [{ translateY: shift }] }}
+      style={{
+        opacity: progress,
+        transform: isReduced || isStill ? [] : [{ translateY: shift }],
+      }}
     >
       {children}
     </Animated.View>

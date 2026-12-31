@@ -42,7 +42,7 @@ Un importe se achica solo lo necesario para entrar completo. Nunca se corta ni p
 - **Verde** para el dinero recibido y lo que salió bien. **Rojo ladrillo** para vencimientos, bloqueos y errores. Los dos van siempre con signo o palabras.
 - Todo lo demás es neutro.
 - El modo oscuro tiene su propia paleta: el azul se aclara y el botón principal lleva texto oscuro.
-- El texto tiene contraste de 4,5:1 o más. Lo controla `tokens.test.ts`.
+- El texto tiene contraste de 4,5:1 o más, y el borde de los campos para escribir, 3:1. Lo controla `tokens.test.ts`.
 
 ## Forma
 
@@ -50,21 +50,24 @@ Un importe se achica solo lo necesario para entrar completo. Nunca se corta ni p
 - Tres radios con sentido: 20 para la tarjeta, 12 para logos y avisos, completo para botones y personas.
 - Listas alineadas a la izquierda con el importe a la derecha. Se centra solo la cabeza de una operación: a quién, qué y cuánto.
 - En una confirmación, el botón principal dice el verbo y el importe, y «Cancelar» está justo debajo.
-- Desde el 130 % de texto, lo que estaba lado a lado pasa a ir uno debajo del otro.
+- Desde el 130 % de texto, lo que estaba lado a lado pasa a ir uno debajo del otro. El campo para escribir deja de ganar altura al 150 %, para que la conversación no se quede sin lugar: lo que no entra se desplaza.
 
 ## Conversación
 
 - Lo que escribe la persona va en una burbuja azul suave, a la derecha. Lo que responde el agente no lleva burbuja: es una tarjeta a todo el ancho y, debajo, una o dos oraciones.
 - El saldo y el ojo están siempre arriba; los accesos directos y el campo para escribir, siempre abajo y por encima del teclado.
+- El primer acceso directo es «Enviar dinero»: deja «Quiero enviar» en el campo y abre el teclado. El botón de enviar se apaga si no hay nada escrito.
 - La conversación se abre por lo último y sigue la respuesta. Si la persona va hacia atrás, se queda donde está.
 - Un detalle se abre en una hoja inferior con un borde fino, porque en oscuro la sombra no se ve.
 - Mientras espera, dice qué está haciendo. Si algo falla, el aviso queda en la conversación y lo escrito vuelve al campo.
 
 ## Movimiento
 
-Lo que sigue vale desde M4. El resto de las animaciones llega en M8:
+Pocas animaciones y siempre con un motivo:
 
-- Un bloque nuevo aparece con un fundido corto y un desplazamiento mínimo hacia arriba.
+- Un bloque nuevo aparece con un fundido corto y un desplazamiento mínimo hacia arriba. Lo que ya estaba al abrir la conversación no se anima.
+- Una confirmación que se vence o se cancela cambia con un fundido, sin moverse de lugar.
+- Al escribir, al desplazarse y al tocar un acceso directo no hay animaciones: se hacen muchas veces por día.
 - Una respuesta al dedo es inmediata y no rebota.
 - Nada se mueve mientras alguien lee un importe o está por confirmar.
 - Con movimiento reducido, todo pasa a fundido.

@@ -30,7 +30,9 @@ export function Sheet({
     >
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         <Pressable
-          accessible={false} // The button to close does the same for screen readers.
+          // The button to close does the same for screen readers and keyboards.
+          accessible={false}
+          focusable={false}
           onPress={onClose}
           style={[styles.outside, { minHeight: insets.top + space.xxl }]}
         />

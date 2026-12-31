@@ -168,6 +168,56 @@ test('sends only what was written and shows the block and the text', async () =>
   });
 });
 
+test('sending money starts with a message that the person finishes', async () => {
+  const { bodiesOf } = await open({ 'POST /v1/chat': () => stream(...say('¿A quién?')) });
+  expect(await screen.findByRole('button', { name: 'Enviar mensaje' })).toBeDisabled();
+  await user.press(screen.getByRole('button', { name: 'Enviar dinero' }));
+  expect(await input()).toHaveDisplayValue('Quiero enviar ');
+  expect(bodiesOf('POST /v1/chat')).toEqual([]);
+  await write('Quiero enviar 5000 a Ana');
+  await user.press(screen.getByRole('button', { name: 'Enviar dinero' }));
+  expect(bodiesOf('POST /v1/chat')).toEqual([
+    { conversationId: CONVERSATION, text: 'Quiero enviar 5000 a Ana' },
+  ]);
+});
+
+test('sending money does not erase what the person was writing', async () => {
+  await open();
+  await user.paste(await input(), 'mandale 200 a Ana');
+  await user.press(screen.getByRole('button', { name: 'Enviar dinero' }));
+  expect(await input()).toHaveDisplayValue('mandale 200 a Ana');
+});
+
+test('what goes wrong is announced, with the way out', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  await open({ 'POST /v1/shortcuts': () => failure(429, 'TOO_MANY_REQUESTS') });
+  await user.press(await screen.findByRole('button', { name: 'Límites' }));
+  expect(await screen.findByText('Fueron muchos pedidos seguidos')).toBeOnTheScreen();
+  expect(announce).toHaveBeenCalledWith(
+    'Fueron muchos pedidos seguidos. Esperá un minuto y probá de nuevo.',
+  );
+});
+
+test('an account that does not open says why, and can be opened again', async () => {
+  let isDown = true;
+  const answer = (body: object) => () => {
+    if (isDown) {
+      throw new TypeError('no network');
+    }
+    return json(body);
+  };
+  await open({
+    'GET /v1/me': answer({ userId: 'ana', role: 'user', hasPin: true }),
+    'GET /v1/conversations/latest': answer({ conversationId: CONVERSATION, messages: [] }),
+  });
+  expect(
+    await screen.findByText('Revisá tu internet y probá de nuevo. Tu dinero está bien.'),
+  ).toBeOnTheScreen();
+  isDown = false;
+  await user.press(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await input()).toBeOnTheScreen();
+});
+
 test('without the agent, says so, gives the text back and the shortcuts still answer', async () => {
   const { bodiesOf } = await open({
     'POST /v1/chat': () => failure(503, 'AGENT_UNAVAILABLE'),

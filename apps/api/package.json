@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "db:seed": "node --env-file-if-exists=.env src/seed.ts",
+    "demo": "node --env-file-if-exists=.env src/demo.ts",
     "dev": "node --env-file-if-exists=.env --watch src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc"

@@ -13,6 +13,13 @@ function contrast(one: string, other: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+const edges: readonly (readonly [keyof Palette, keyof Palette])[] = [
+  ['outline', 'surface'],
+  ['outline', 'raised'],
+  ['primary', 'surface'],
+  ['primary', 'raised'],
+];
+
 const pairs: readonly (readonly [keyof Palette, keyof Palette])[] = [
   ['ink', 'ground'],
   ['ink', 'surface'],
@@ -35,6 +42,11 @@ describe.each(['light', 'dark'] as const)('%s palette', (scheme) => {
   test.each(pairs)('%s on %s is readable (4.5:1)', (text, ground) => {
     const palette = palettes[scheme];
     expect(contrast(palette[text], palette[ground])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test.each(edges)('%s against %s shows where a field is (3:1)', (edge, ground) => {
+    const palette = palettes[scheme];
+    expect(contrast(palette[edge], palette[ground])).toBeGreaterThanOrEqual(3);
   });
 });
 

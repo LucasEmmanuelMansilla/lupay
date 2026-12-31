@@ -1,7 +1,6 @@
 import {
   conversationResponseSchema,
   shortcutResponseSchema,
-  uiBlockSchema,
   type ChatMessage,
   type ChatProgress,
   type ConversationResponse,
@@ -16,6 +15,7 @@ import { AccessibilityInfo } from 'react-native';
 import { ApiError, type Api } from '../api/api';
 import { useApi } from '../api/api-context';
 import { WALLET } from '../api/queries';
+import { parseBlock } from '../blocks/parse-block';
 import { describeArrival } from './arrival';
 
 export type AgentMessage = UIMessage<unknown, { block: unknown; progress: ChatProgress }>;
@@ -26,13 +26,16 @@ type ShortcutCall = { readonly shortcut: Shortcut } & ShortcutSubject;
 /** Something went wrong and nothing of it is in the conversation. */
 export type Trouble = { readonly code: string; readonly shortcut: ShortcutCall | null };
 
+/** The words arrive faster than anyone reads: drawing them this often leaves the phone free. */
+const DRAW_EVERY_MS = 50;
+
 const textOf = (message: AgentMessage | undefined) =>
   (message?.parts ?? []).map((part) => (part.type === 'text' ? part.text : '')).join('');
 
 /** Whether it says that LuPay changed something of the account. */
 const isNotice = ({ parts }: ChatMessage) =>
   parts.some((part) => {
-    const block = part.type === 'data-block' ? uiBlockSchema.safeParse(part.data).data : undefined;
+    const block = part.type === 'data-block' ? parseBlock(part.data) : null;
     return block?.type === 'account_notice' || block?.type === 'restriction_notice';
   });
 
@@ -83,6 +86,7 @@ export function useAgent(
     id: conversationId,
     messages: saved,
     transport,
+    throttle: DRAW_EVERY_MS,
     onData: (part) => {
       setProgress(part.type === 'data-progress' ? part.data : null);
     },

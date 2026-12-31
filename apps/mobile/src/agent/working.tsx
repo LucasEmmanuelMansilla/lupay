@@ -1,9 +1,11 @@
 import type { ChatProgress, Shortcut } from '@lupay/contracts';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { BlockView } from '../blocks/block-view';
+import { describeSearch } from '../blocks/copy';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme/theme';
 import { space } from '../ui/theme/tokens';
+import { useAnnouncement } from '../ui/use-announcement';
 import type { AgentMessage } from './use-agent';
 
 const typeOf = {
@@ -32,21 +34,24 @@ export function Working({
   readonly last: AgentMessage | undefined;
 }) {
   const { colors } = useTheme();
-  if (shortcut) {
-    return <BlockView status="loading" type={typeOf[shortcut]} />;
-  }
   const lastPart = last?.parts.at(-1);
-  if (!isAnswering || (last?.role === 'assistant' && lastPart?.type === 'text')) {
-    return null; // The answer is already being written on the screen.
+  const isWriting = last?.role === 'assistant' && lastPart?.type === 'text';
+  const isWaiting = isAnswering && !isWriting;
+  const search = shortcut ? { type: typeOf[shortcut], subject: null } : isWaiting ? progress : null;
+  useAnnouncement(search && describeSearch(search.type, search.subject));
+  if (search) {
+    return <BlockView status="loading" type={search.type} subject={search.subject} />;
   }
-  if (progress) {
-    return <BlockView status="loading" type={progress.type} subject={progress.subject} />;
+  if (!isWaiting) {
+    return null; // The answer is already being written on the screen.
   }
   const text = lastPart?.type === 'data-block' ? 'Escribiendo la respuesta' : 'Leyendo tu mensaje';
   return (
     <View accessible role="status" aria-busy aria-label={text} style={styles.line}>
       <ActivityIndicator color={colors.primary} />
-      <Text color="soft">{text}</Text>
+      <View style={styles.text}>
+        <Text color="soft">{text}</Text>
+      </View>
     </View>
   );
 }
@@ -59,4 +64,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg + space.xl,
     paddingVertical: space.md,
   },
+  text: { flexShrink: 1 }, // With large text, the line has to wrap beside the spinner.
 });

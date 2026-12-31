@@ -12,7 +12,7 @@ import {
 import { Avatar } from './avatar';
 import { Change } from './change';
 import { usePrivateMoney } from './environment';
-import { identifierFact } from './identifier-fact';
+import { identifierFact, taxIdFact } from './identifier-fact';
 import type { Stage } from './stage';
 import { Summary } from './summary';
 
@@ -134,9 +134,9 @@ export function OperationDetails({
                 ? [identifierFact(identifier.kind.toUpperCase(), identifier.value)]
                 : []),
               { name: 'Cuenta', value: recipient.accountType },
-              { name: 'Número', value: recipient.accountNumber },
+              identifierFact('Número', recipient.accountNumber),
               { name: 'Entidad', value: recipient.entityName },
-              { name: 'CUIT', value: recipient.maskedTaxId },
+              taxIdFact(recipient.maskedTaxId),
               ...(note ? [{ name: 'Concepto', value: note }] : []),
               ...balanceFacts(operation.balanceBefore, operation.balanceAfter),
             ]}
